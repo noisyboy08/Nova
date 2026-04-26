@@ -1,0 +1,29 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "version": 2,
+  "buildCommand": "npm install && npm --prefix dashboard install && npm --prefix dashboard run build",
+  "installCommand": "npm install --include=dev",
+  "framework": null,
+  "functions": {
+    "api/index.js": {
+      "maxDuration": 60,
+      "memory": 1024
+    }
+  },
+  "rewrites": [
+    { "source": "/github-webhook", "destination": "/api/index" },
+    { "source": "/health", "destination": "/api/index" },
+    { "source": "/install", "destination": "/api/index" },
+    { "source": "/setup", "destination": "/api/index" },
+    { "source": "/api/:path*", "destination": "/api/index" },
+    { "source": "/internal/:path*", "destination": "/api/index" },
+    { "source": "/dashboard/:path*", "destination": "/dashboard/index.html" },
+    { "source": "/", "destination": "/api/index" }
+  ],
+  "crons": [
+    {
+      "path": "/internal/cron/pattern-sweep",
+      "schedule": "0 3 * * 0"
+    }
+  ]
+}

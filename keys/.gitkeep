@@ -1,0 +1,2 @@
+# This directory is for storing the GitHub App private key.
+# For production, ensure you map the private key here or pass it via GITHUB_APP_PRIVATE_KEY env var.

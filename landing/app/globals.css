@@ -1,0 +1,44 @@
+@import "tailwindcss";
+
+@theme {
+  --color-primary: #7c3aed;
+  --color-slate-950: #020617;
+  --font-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas,
+    'Liberation Mono', Courier, monospace;
+}
+
+@layer base {
+  body {
+    @apply bg-white text-slate-950 dark:bg-slate-950 dark:text-white;
+  }
+
+  .glass-card {
+    @apply bg-white/80 dark:bg-slate-900/20 backdrop-blur-xl dark:backdrop-blur-3xl border border-white/20 dark:border-white/10;
+  }
+}
+
+@layer components {
+  .container {
+    @apply max-w-6xl mx-auto px-4;
+  }
+
+  .btn-primary {
+    @apply px-6 py-2.5 bg-primary text-white rounded-lg font-medium hover:opacity-90 transition-opacity;
+  }
+
+  .btn-secondary {
+    @apply px-6 py-2.5 bg-white dark:bg-slate-900 text-primary dark:text-primary border border-primary rounded-lg font-medium hover:bg-primary/5 dark:hover:bg-slate-800 transition-colors;
+  }
+
+  .gradient-text {
+    @apply bg-gradient-to-r from-slate-950 to-slate-700 dark:from-white dark:to-slate-300 bg-clip-text text-transparent;
+  }
+
+  .section-title {
+    @apply text-4xl md:text-5xl font-bold tracking-tight;
+  }
+
+  .section-subtitle {
+    @apply text-lg text-slate-600 dark:text-slate-400 max-w-2xl mx-auto;
+  }
+}

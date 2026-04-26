@@ -1,0 +1,14 @@
+data/
+keys/
+*.pem
+.env
+.env.local
+.env.*.local
+logs/
+coverage/
+tests/
+.vscode/
+.idea/
+docs/
+*.log
+dashboard/node_modules/

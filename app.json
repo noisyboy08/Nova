@@ -1,0 +1,43 @@
+{
+  "name": "ClawReview",
+  "description": "Autonomous GitHub PR reviewer — secrets, CVEs, OWASP, risk scoring, and optional Claude narrative review.",
+  "repository": "https://github.com/noisyboy08/openclaw-pr-reviewer",
+  "keywords": ["github", "code-review", "ai", "claude", "owasp", "security", "devtools"],
+  "stack": "heroku-22",
+  "buildpacks": [{ "url": "heroku/nodejs" }],
+  "scripts": {
+    "postdeploy": "echo 'Nova deployed. Point your GitHub webhook at: https://$HEROKU_APP_NAME.herokuapp.com/github-webhook'"
+  },
+  "env": {
+    "GITHUB_TOKEN": {
+      "description": "Personal Access Token with repo + PR write scope (leave blank if using GitHub App).",
+      "required": false
+    },
+    "GITHUB_APP_ID": {
+      "description": "GitHub App ID (leave blank if using PAT).",
+      "required": false
+    },
+    "GITHUB_APP_CLIENT_ID": {
+      "description": "GitHub App Client ID (leave blank if using PAT).",
+      "required": false
+    },
+    "GITHUB_APP_PRIVATE_KEY": {
+      "description": "GitHub App private key PEM contents (paste the full .pem file, newlines included).",
+      "required": false
+    },
+    "GITHUB_WEBHOOK_SECRET": {
+      "description": "Random string used to verify GitHub webhook payloads.",
+      "generator": "secret"
+    },
+    "ANTHROPIC_API_KEY": {
+      "description": "Optional — enables Claude narrative reviews.",
+      "required": false
+    },
+    "FEATURE_AI": { "value": "false" },
+    "REVIEW_PERSONALITY": { "value": "senior" },
+    "NODE_ENV": { "value": "production" }
+  },
+  "formation": {
+    "web": { "quantity": 1, "size": "eco" }
+  }
+}

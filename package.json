@@ -1,0 +1,66 @@
+{
+  "name": "nova",
+  "version": "1.1.0",
+  "description": "Nova — autonomously reviews GitHub Pull Requests. Installs in one click as a GitHub App, 20 analyzers, animated dashboard, rule-based free mode, optional Claude AI.",
+  "main": "src/index.js",
+  "type": "module",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "nodemon src/index.js",
+    "landing:dev": "npm --prefix landingpage-codespaces- run dev",
+    "dev:all": "node scripts/dev-all.js",
+    "wizard": "node scripts/setup-wizard.js",
+    "tunnel": "node scripts/tunnel.js",
+    "dashboard": "npm --prefix dashboard run dev",
+    "dashboard:build": "npm --prefix dashboard install && npm --prefix dashboard run build",
+    "seed": "node scripts/seed.js",
+    "setup": "npm install && npm --prefix dashboard install && npm --prefix landingpage-codespaces- install",
+    "test": "node --test tests/*.test.js",
+    "verify": "node scripts/verify.js",
+    "health-gate": "node scripts/health-gate.js",
+    "docker:build": "docker build -t clawreview .",
+    "docker:run": "docker run -p 3000:3000 --env-file .env -v %cd%/data:/app/data clawreview",
+    "docker:prod:up": "docker compose up --build -d",
+    "docker:prod:down": "docker compose down",
+    "docker:prod:logs": "docker compose logs -f clawreview landing",
+    "prod:check": "npm run health-gate && npm run verify",
+    "prod:build": "npm run dashboard:build && cd landingpage-codespaces- && npm run build",
+    "prod:deploy": "npm run prod:check && npm run prod:build && npm run docker:build",
+    "prod:logs": "NODE_ENV=production npm start > app.log",
+    "prod:migrate": "node scripts/migrate.js --up",
+    "prod:backup": "node scripts/backup.js",
+    "prod:restore": "node scripts/restore.js",
+    "rotate-secrets": "node src/services/secret-rotation.js",
+    "monitor:uptime": "node src/services/uptime-monitor.js",
+    "monitor:health": "node -e \"setInterval(() => fetch('http://localhost:3000/health').then(r=>r.json()).then(console.log).catch(console.error), 5000)\""
+  },
+  "keywords": [
+    "openclaw",
+    "github",
+    "github-app",
+    "pull-request",
+    "code-review",
+    "ai",
+    "claude",
+    "anthropic",
+    "security",
+    "owasp",
+    "devtools"
+  ],
+  "author": "Nova",
+  "license": "MIT",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.27.0",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "lowdb": "^7.0.1",
+    "node-cron": "^3.0.3"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.4"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

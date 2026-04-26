@@ -1,0 +1,54 @@
+version: '3.9'
+
+services:
+  nova:
+    build: .
+    image: nova:latest
+    container_name: nova
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      PORT: 3000
+      LANDING_URL: http://localhost:3001
+      CORS_ORIGINS: http://localhost:3000,http://localhost:3001
+    ports:
+      - "${PORT:-3000}:3000"
+    volumes:
+      - ./data:/app/data
+      - ./keys:/app/keys:ro
+    depends_on:
+      landing:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3000/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  landing:
+    build:
+      context: ./landingpage-codespaces-
+      dockerfile: Dockerfile
+    image: clawreview-landing:latest
+    container_name: clawreview-landing
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+    ports:
+      - "3001:3001"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3001"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  tunnel:
+    profiles: ["tunnel"]
+    image: cloudflare/cloudflared:latest
+    container_name: clawreview-tunnel
+    restart: unless-stopped
+    depends_on:
+      - nova
+    command: tunnel --no-autoupdate --url http://nova:3000

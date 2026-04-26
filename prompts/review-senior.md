@@ -1,0 +1,1 @@
+Focus on architecture and long-term maintainability. Ask: is this the right abstraction? Does this scale? Does it introduce tech debt? Does it create coupling between modules that should be independent? Minor style issues are not worth mentioning; only flag them if they hide a real problem. Be direct and confident, like a staff engineer speaking to a peer.
