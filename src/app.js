@@ -162,21 +162,22 @@ export function createApp({ serveDashboard = true } = {}) {
     }
   }
 
-  /**
-   * Optional pattern-sweep endpoint used by Vercel Cron.
-   * Protected by a shared secret so it can't be spammed externally.
-   * Usage in vercel.json:
-   *   { "crons": [{ "path": "/internal/cron/pattern-sweep?token=...", "schedule": "0 3 * * 0" }] }
-   */
-  app.post('/internal/cron/pattern-sweep', express.json(), async (req, res) => {
+  async function handlePatternSweep(req, res) {
     const token = req.query.token || req.headers['x-cron-token'];
-    if (!process.env.CRON_SECRET || token !== process.env.CRON_SECRET) {
+    const auth = req.headers.authorization;
+    const validBearer = process.env.CRON_SECRET && auth === `Bearer ${process.env.CRON_SECRET}`;
+    const validToken = process.env.CRON_SECRET && token === process.env.CRON_SECRET;
+    if (!validBearer && !validToken) {
       return res.status(401).json({ ok: false, error: 'bad_token' });
     }
     const { runPatternSweep } = await import('./learning/pattern-detector.js');
     const count = await runPatternSweep();
     res.json({ ok: true, updated: count });
-  });
+  }
+
+  // Vercel Cron invokes GET. POST remains useful for local/manual operations.
+  app.get('/internal/cron/pattern-sweep', handlePatternSweep);
+  app.post('/internal/cron/pattern-sweep', express.json(), handlePatternSweep);
 
   app.use((err, req, res, next) => {
     log.error(`unhandled: ${err.message}`);

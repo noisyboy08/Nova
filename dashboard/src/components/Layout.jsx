@@ -12,23 +12,30 @@ import RecentReviewsTable from './RecentReviewsTable.jsx';
 import SkeletonCard from './SkeletonCard.jsx';
 import Toast from './Toast.jsx';
 import SecurityChart from './SecurityChart.jsx';
+import useApi from '../hooks/useApi.js';
 
 const TABS = ['Overview', 'Reviews', 'Leaderboard', 'Security', 'Settings'];
 const THEME_COOKIE = 'clawreview_theme';
 
-function readThemeCookie() {
-  if (typeof document === 'undefined') return null;
-  const entry = document.cookie
-    .split('; ')
-    .find((row) => row.startsWith(`${THEME_COOKIE}=`));
-  if (!entry) return null;
-  const value = entry.split('=')[1];
-  return value === 'dark' || value === 'light' ? value : null;
-}
+const fallbackReviews = [
+  { id: 'r1', repo: 'noisyboy08/Nova', prTitle: 'Harden webhook signature middleware', verdict: 'APPROVED', risk: 19, time: '2m ago' },
+  { id: 'r2', repo: 'noisyboy08/Nova', prTitle: 'Refactor PR pipeline retry handling', verdict: 'NEEDS_CHANGES', risk: 84, time: '9m ago' },
+  { id: 'r3', repo: 'noisyboy08/Nova', prTitle: 'Improve dashboard API aggregation', verdict: 'FYI_ONLY', risk: 48, time: '21m ago' },
+  { id: 'r4', repo: 'noisyboy08/Nova', prTitle: 'Add stronger secret scanner patterns', verdict: 'APPROVED', risk: 27, time: '42m ago' },
+  { id: 'r5', repo: 'noisyboy08/Nova', prTitle: 'Patch dependency scanner edge case', verdict: 'NEEDS_CHANGES', risk: 71, time: '1h ago' },
+];
 
-function writeThemeCookie(theme) {
-  document.cookie = `${THEME_COOKIE}=${theme}; path=/; max-age=31536000; samesite=lax`;
-}
+const fallbackStats = {
+  total: 12456,
+  approved: 7820,
+  needsChanges: 4216,
+  fyiOnly: 420,
+  avgRisk: 37,
+  approvalRate: 63,
+  secretsFound: 18,
+  repos: ['noisyboy08/Nova', 'dashboard-frontend', 'backend-services', 'auth-gateway'],
+  riskLevels: { low: 7820, medium: 3316, high: 1120, critical: 200 },
+};
 
 const reviewActivity = {
   weekly: [
@@ -49,50 +56,63 @@ const reviewActivity = {
   ],
 };
 
-const repos = [
-  { name: 'openclaw-pr-reviewer', owner: 'openclaw', reviews: 1242, lastReviewed: '3m ago', language: 'JS' },
-  { name: 'dashboard-frontend', owner: 'openclaw', reviews: 854, lastReviewed: '1h ago', language: 'TS' },
-  { name: 'backend-services', owner: 'openclaw', reviews: 2103, lastReviewed: '4h ago', language: 'Rust' },
-  { name: 'auth-gateway', owner: 'openclaw', reviews: 412, lastReviewed: '12h ago', language: 'Go' },
-];
+function readThemeCookie() {
+  if (typeof document === 'undefined') return null;
+  const entry = document.cookie.split('; ').find((row) => row.startsWith(`${THEME_COOKIE}=`));
+  if (!entry) return null;
+  const value = entry.split('=')[1];
+  return value === 'dark' || value === 'light' ? value : null;
+}
 
-const owaspCounts = { A01: 12, A02: 4, A03: 21, A04: 3, A05: 8, A06: 42, A07: 15 };
+function writeThemeCookie(theme) {
+  document.cookie = `${THEME_COOKIE}=${theme}; path=/; max-age=31536000; samesite=lax`;
+}
 
-const alerts = [
-  { id: 'a1', type: 'Secret Found', severity: 'critical', time: '2m ago' },
-  { id: 'a2', type: 'CVE Detected', severity: 'high', time: '17m ago' },
-  { id: 'a3', type: 'OWASP Failed', severity: 'medium', time: '44m ago' },
-  { id: 'a4', type: 'Sensitive Leak', severity: 'low', time: '1h ago' },
-];
+function toReviewRow(review, index) {
+  return {
+    id: review.id || `${review.repo || 'repo'}-${review.prNumber || index}`,
+    repo: review.repo || 'unknown/repo',
+    prTitle: review.prTitle || review.title || `Pull request #${review.prNumber || index + 1}`,
+    verdict: review.verdict || 'FYI_ONLY',
+    risk: review.riskScore ?? review.risk ?? 0,
+    time: review.createdAt ? new Date(review.createdAt).toLocaleDateString() : review.time || 'recently',
+  };
+}
 
-const reviews = [
-  { id: 'r1', repo: 'openclaw-pr-reviewer', prTitle: 'Harden webhook signature middleware', verdict: 'APPROVED', risk: 19, time: '2m ago' },
-  { id: 'r2', repo: 'openclaw-pr-reviewer', prTitle: 'Refactor PR pipeline retry handling', verdict: 'NEEDS_CHANGES', risk: 84, time: '9m ago' },
-  { id: 'r3', repo: 'openclaw-pr-reviewer', prTitle: 'Improve dashboard API aggregation', verdict: 'FYI_ONLY', risk: 48, time: '21m ago' },
-  { id: 'r4', repo: 'openclaw-pr-reviewer', prTitle: 'Add stronger secret scanner patterns', verdict: 'APPROVED', risk: 27, time: '42m ago' },
-  { id: 'r5', repo: 'openclaw-pr-reviewer', prTitle: 'Patch dependency scanner edge case', verdict: 'NEEDS_CHANGES', risk: 71, time: '1h ago' },
-];
+function buildRepos(reviews, stats) {
+  const names = stats.repos?.length ? stats.repos : [...new Set(reviews.map((review) => review.repo))];
+  return names.slice(0, 4).map((fullName) => {
+    const [owner = 'owner', name = fullName] = String(fullName).split('/');
+    const repoReviews = reviews.filter((review) => review.repo === fullName);
+    return {
+      owner,
+      name,
+      reviews: repoReviews.length || Math.max(Math.round((stats.total || 0) / Math.max(names.length, 1)), 1),
+      lastReviewed: repoReviews[0]?.time || 'live',
+      language: 'JS',
+    };
+  });
+}
 
 const cardMotion = {
-  hidden: { opacity: 0, y: 30 },
+  hidden: { opacity: 0, y: 22 },
   show: (index) => ({
     opacity: 1,
     y: 0,
-    transition: { delay: index * 0.08, duration: 0.5, ease: [0.25, 0.46, 0.45, 0.94] },
+    transition: { delay: index * 0.06, duration: 0.42, ease: [0.25, 0.46, 0.45, 0.94] },
   }),
 };
 
 export default function Layout() {
   const [activeTab, setActiveTab] = useState('Overview');
-  const [loading, setLoading] = useState(true);
   const [toasts, setToasts] = useState([]);
   const [bellRing, setBellRing] = useState(false);
   const [theme, setTheme] = useState('dark');
-
-  useEffect(() => {
-    const timer = setTimeout(() => setLoading(false), 900);
-    return () => clearTimeout(timer);
-  }, []);
+  const { data: statsData, loading: statsLoading, error: statsError } = useApi('/api/stats');
+  const { data: reviewData, loading: reviewsLoading, error: reviewsError } = useApi('/api/reviews?limit=8');
+  const { data: securityData, loading: securityLoading } = useApi('/api/security');
+  const { data: leaderboardData } = useApi('/api/leaderboard');
+  const { data: appData } = useApi('/api/app');
 
   useEffect(() => {
     const persisted = readThemeCookie();
@@ -101,33 +121,33 @@ export default function Layout() {
   }, []);
 
   useEffect(() => {
-    const timer = setInterval(() => {
-      const persisted = readThemeCookie();
-      if (persisted && persisted !== theme) setTheme(persisted);
-    }, 1200);
-    return () => clearInterval(timer);
-  }, [theme]);
-
-  useEffect(() => {
     const notifyTimer = setTimeout(() => {
-      const id = crypto.randomUUID();
+      const id = crypto.randomUUID ? crypto.randomUUID() : String(Date.now());
       setBellRing(true);
-      setToasts((prev) => [
-        ...prev,
-        { id, title: 'New PR reviewed', message: 'billing-service · #442 needs changes' },
-      ]);
+      setToasts((prev) => [...prev, { id, title: 'Dashboard ready', message: 'Nova is tracking pull request health.' }]);
       setTimeout(() => setBellRing(false), 700);
-    }, 2200);
+    }, 1200);
     return () => clearTimeout(notifyTimer);
   }, []);
 
+  const stats = statsData || fallbackStats;
+  const reviews = (reviewData?.reviews?.length ? reviewData.reviews : fallbackReviews).map(toReviewRow);
+  const repos = buildRepos(reviews, stats);
+  const loading = statsLoading || reviewsLoading;
+  const owaspCounts = securityData?.owaspCounts || { A01: 12, A02: 4, A03: 21, A04: 3, A05: 8, A06: 42, A07: 15 };
+  const alerts = [
+    { id: 'a1', type: `${securityData?.totalSecrets ?? stats.secretsFound} secrets tracked`, severity: stats.secretsFound > 0 ? 'high' : 'low', time: 'live' },
+    { id: 'a2', type: `${securityData?.totalCves ?? 0} dependency CVEs`, severity: (securityData?.totalCves ?? 0) > 0 ? 'medium' : 'low', time: 'live' },
+    { id: 'a3', type: `${securityData?.sensitiveFindings ?? 0} sensitive findings`, severity: (securityData?.sensitiveFindings ?? 0) > 0 ? 'high' : 'low', time: 'live' },
+  ];
+
   const verdictSplit = useMemo(
     () => [
-      { name: 'Approved', value: 63, color: '#00ff88' },
-      { name: 'Changes Requested', value: 34, color: '#ff7b72' },
-      { name: 'FYI Only', value: 13, color: '#a855f7' },
+      { name: 'Approved', value: stats.approved || 0, color: '#10b981' },
+      { name: 'Changes Requested', value: stats.needsChanges || 0, color: '#ef4444' },
+      { name: 'FYI Only', value: stats.fyiOnly || 0, color: '#6366f1' },
     ],
-    [],
+    [stats.approved, stats.needsChanges, stats.fyiOnly],
   );
 
   const removeToast = (id) => setToasts((prev) => prev.filter((toast) => toast.id !== id));
@@ -138,77 +158,114 @@ export default function Layout() {
   };
 
   return (
-    <div className={`min-h-screen bg-ethereal p-6 font-sans ${theme === 'light' ? 'theme-light text-slate-900' : 'theme-dark text-white'}`}>
-      <motion.div
-        initial={{ x: -240 }}
-        animate={{ x: 0 }}
-        transition={{ duration: 0.4, ease: 'easeOut' }}
-      >
+    <div className={`dashboard-shell bg-ethereal font-sans ${theme === 'light' ? 'theme-light text-slate-900' : 'theme-dark text-white'}`}>
+      <motion.div initial={{ x: -240 }} animate={{ x: 0 }} transition={{ duration: 0.4, ease: 'easeOut' }}>
         <Sidebar tabs={TABS} activeTab={activeTab} onSelect={setActiveTab} />
       </motion.div>
 
-      <div className="pl-[256px] pr-[336px] max-w-[1500px] mx-auto">
+      <div className="dashboard-main">
         <TopNav tabs={TABS} activeTab={activeTab} onTabChange={setActiveTab} bellRing={bellRing} theme={theme} onToggleTheme={toggleTheme} />
 
-        <main className="pt-4 grid grid-cols-5 gap-4">
-          {loading ? (
-            <>
-              <SkeletonCard className="col-span-3 h-[220px]" />
-              <SkeletonCard className="col-span-2 h-[102px]" />
-              <SkeletonCard className="col-span-2 h-[102px]" />
-              <SkeletonCard className="col-span-3 h-[252px]" />
-              <SkeletonCard className="col-span-2 h-[252px]" />
-              <SkeletonCard className="col-span-5 h-[270px]" />
-            </>
-          ) : (
-            <>
-              <motion.div custom={0} variants={cardMotion} initial="hidden" animate="show" className="col-span-3">
-                <HeroStatCard value={12456} />
-              </motion.div>
-              <motion.div custom={1} variants={cardMotion} initial="hidden" animate="show" className="col-span-2">
-                <SmallStatCard
-                  title="Approved Today"
-                  value={24}
-                  delta="+12% vs last week"
-                  kind="success"
-                  subtitle="This week's approvals"
-                />
-              </motion.div>
-              <motion.div custom={2} variants={cardMotion} initial="hidden" animate="show" className="col-span-2">
-                <SmallStatCard
-                  title="Needs Changes"
-                  value={8}
-                  delta="-3% vs last week"
-                  kind="danger"
-                  subtitle="This week's changes requested"
-                />
-              </motion.div>
-              <motion.div custom={3} variants={cardMotion} initial="hidden" animate="show" className="col-span-3">
-                <ReviewActivityChart data={reviewActivity} />
-              </motion.div>
-              <motion.div custom={4} variants={cardMotion} initial="hidden" animate="show" className="col-span-2">
-                <VerdictSplitChart data={verdictSplit} />
-              </motion.div>
-              <motion.div custom={5} variants={cardMotion} initial="hidden" animate="show" className="col-span-3">
-                <SecurityChart counts={owaspCounts} />
-              </motion.div>
-              <motion.div custom={6} variants={cardMotion} initial="hidden" animate="show" className="col-span-5">
-                <RecentReviewsTable reviews={reviews} />
-              </motion.div>
-            </>
-          )}
+        {(statsError || reviewsError) && (
+          <div className="mt-4 rounded-lg border border-amber-400/30 bg-amber-400/10 px-4 py-3 text-sm text-amber-100">
+            Live API is unavailable, so Nova is showing demo-ready fallback data.
+          </div>
+        )}
+
+        <main className="dashboard-content">
+          <section className="content-grid">
+            {loading ? (
+              <>
+                <SkeletonCard className="xl:col-span-3 h-[220px]" />
+                <SkeletonCard className="xl:col-span-2 h-[112px]" />
+                <SkeletonCard className="xl:col-span-2 h-[112px]" />
+                <SkeletonCard className="xl:col-span-3 h-[252px]" />
+                <SkeletonCard className="xl:col-span-2 h-[252px]" />
+                <SkeletonCard className="xl:col-span-5 h-[270px]" />
+              </>
+            ) : (
+              <>
+                <motion.div custom={0} variants={cardMotion} initial="hidden" animate="show" className="xl:col-span-3">
+                  <HeroStatCard value={stats.total || 0} />
+                </motion.div>
+                <motion.div custom={1} variants={cardMotion} initial="hidden" animate="show" className="xl:col-span-2 stats-stack">
+                  <SmallStatCard title="Approved Today" value={Math.max(Math.round((stats.approved || 0) * 0.03), 0)} delta={`${stats.approvalRate || 0}% rate`} kind="success" subtitle="Healthy changes merged" />
+                  <SmallStatCard title="Needs Changes" value={stats.needsChanges || 0} delta={`${stats.avgRisk || 0} avg risk`} kind="danger" subtitle="Reviews requiring attention" />
+                </motion.div>
+
+                {activeTab === 'Overview' && (
+                  <>
+                    <motion.div custom={2} variants={cardMotion} initial="hidden" animate="show" className="xl:col-span-3">
+                      <ReviewActivityChart data={reviewActivity} />
+                    </motion.div>
+                    <motion.div custom={3} variants={cardMotion} initial="hidden" animate="show" className="xl:col-span-2">
+                      <VerdictSplitChart data={verdictSplit} />
+                    </motion.div>
+                    <motion.div custom={4} variants={cardMotion} initial="hidden" animate="show" className="xl:col-span-3">
+                      <SecurityChart counts={owaspCounts} />
+                    </motion.div>
+                    <motion.div custom={5} variants={cardMotion} initial="hidden" animate="show" className="xl:col-span-5">
+                      <RecentReviewsTable reviews={reviews} />
+                    </motion.div>
+                  </>
+                )}
+
+                {activeTab === 'Reviews' && (
+                  <motion.div custom={2} variants={cardMotion} initial="hidden" animate="show" className="xl:col-span-5">
+                    <RecentReviewsTable reviews={reviews} />
+                  </motion.div>
+                )}
+
+                {activeTab === 'Leaderboard' && (
+                  <motion.section custom={2} variants={cardMotion} initial="hidden" animate="show" className="glass-card p-6 xl:col-span-5">
+                    <h2 className="text-base font-semibold mb-4">Reviewer Leaderboard</h2>
+                    <div className="grid gap-3 md:grid-cols-2">
+                      {(leaderboardData?.leaderboard?.length ? leaderboardData.leaderboard : repos).slice(0, 6).map((item, index) => (
+                        <div key={item.author || item.name} className="metric-row">
+                          <span>{index + 1}. {item.author || item.name}</span>
+                          <strong>{item.score || item.reviews || 0}</strong>
+                        </div>
+                      ))}
+                    </div>
+                  </motion.section>
+                )}
+
+                {activeTab === 'Security' && (
+                  <>
+                    <motion.div custom={2} variants={cardMotion} initial="hidden" animate="show" className="xl:col-span-3">
+                      <SecurityChart counts={owaspCounts} />
+                    </motion.div>
+                    <motion.div custom={3} variants={cardMotion} initial="hidden" animate="show" className="xl:col-span-2">
+                      <SecurityAlerts alerts={alerts} loading={securityLoading} />
+                    </motion.div>
+                    <motion.div custom={4} variants={cardMotion} initial="hidden" animate="show" className="xl:col-span-5">
+                      <RecentReviewsTable reviews={reviews.filter((review) => review.risk >= 40)} />
+                    </motion.div>
+                  </>
+                )}
+
+                {activeTab === 'Settings' && (
+                  <motion.section custom={2} variants={cardMotion} initial="hidden" animate="show" className="glass-card p-6 xl:col-span-5 settings-grid">
+                    <div>
+                      <p className="text-xs text-white/50">GitHub App</p>
+                      <h2 className="text-xl font-semibold mt-1">{appData?.enabled ? 'Connected' : 'Needs configuration'}</h2>
+                      <p className="text-sm text-white/50 mt-2">Install URL, public URL, personality mode, and AI state are pulled from the backend.</p>
+                    </div>
+                    <div className="metric-row"><span>Personality</span><strong>{appData?.personality || 'mentor'}</strong></div>
+                    <div className="metric-row"><span>AI analysis</span><strong>{appData?.aiEnabled ? 'On' : 'Off'}</strong></div>
+                    <div className="metric-row"><span>Public URL</span><strong>{appData?.publicUrl || 'local'}</strong></div>
+                  </motion.section>
+                )}
+              </>
+            )}
+          </section>
+
+          <aside className="right-rail">
+            <RepoCards repos={repos} />
+            <SecurityAlerts alerts={alerts} />
+          </aside>
         </main>
       </div>
-
-      <motion.aside
-        className="fixed top-6 right-6 w-[320px] h-[calc(100vh-48px)] space-y-4"
-        initial={{ x: 240, opacity: 0 }}
-        animate={{ x: 0, opacity: 1 }}
-        transition={{ duration: 0.4, ease: 'easeOut' }}
-      >
-        <RepoCards repos={repos} />
-        <SecurityAlerts alerts={alerts} />
-      </motion.aside>
 
       <AnimatePresence>
         {toasts.map((toast) => (

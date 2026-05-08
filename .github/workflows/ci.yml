@@ -9,6 +9,11 @@ on:
     # Run security checks daily
     - cron: '0 2 * * *'
 
+permissions:
+  contents: read
+  security-events: write
+  actions: read
+
 jobs:
   verify:
     name: Code Verification
@@ -39,7 +44,7 @@ jobs:
         continue-on-error: true
 
       - name: Check for security vulnerabilities
-        run: npm audit --production
+        run: npm audit --omit=dev
         continue-on-error: true
 
   health-gate:
@@ -108,17 +113,19 @@ jobs:
         continue-on-error: true
 
       - name: Upload Trivy results to GitHub Security
-        uses: github/codeql-action/upload-sarif@v2
+        uses: github/codeql-action/upload-sarif@v3
         with:
           sarif_file: 'trivy-results.sarif'
         continue-on-error: true
 
       - name: Check for secrets
+        if: github.event_name == 'pull_request'
         uses: trufflesecurity/trufflehog@main
         with:
           path: ./
-          base: main
-          head: HEAD
+          base: ${{ github.event.pull_request.base.sha }}
+          head: ${{ github.event.pull_request.head.sha }}
+          extra_args: --results=verified,unknown
         continue-on-error: true
 
   build:

@@ -4,21 +4,25 @@ import { motion } from 'framer-motion';
 export default function TopNav({ tabs, activeTab, onTabChange, bellRing, theme, onToggleTheme }) {
   return (
     <motion.header
-      className="h-14 glass-card px-4 flex items-center justify-between"
+      className="top-nav glass-card"
       initial={{ y: -20, opacity: 0 }}
       animate={{ y: 0, opacity: 1 }}
       transition={{ duration: 0.3, ease: 'easeOut' }}
     >
-      <div className="w-24" />
-      <div className="glass-pill p-1 flex items-center gap-1.5">
+      <div className="min-w-0">
+        <p className="text-[11px] uppercase text-white/45">GitHub PR intelligence</p>
+        <h1 className="text-lg font-semibold leading-tight truncate">Nova Command Center</h1>
+      </div>
+
+      <div className="nav-tabs glass-pill">
         {tabs.map((tab) => (
           <button
             key={tab}
             type="button"
             onClick={() => onTabChange(tab)}
-            className={`px-4 py-1.5 rounded-full text-[11px] transition-all ${
+            className={`nav-tab ${
               activeTab === tab
-                ? 'bg-[rgba(102,126,234,0.3)] border border-[rgba(102,126,234,0.5)] text-white'
+                ? 'bg-[rgba(45,212,191,0.18)] border border-[rgba(45,212,191,0.35)] text-white'
                 : 'text-white/60 hover:text-white'
             }`}
           >
@@ -27,30 +31,27 @@ export default function TopNav({ tabs, activeTab, onTabChange, bellRing, theme, 
         ))}
       </div>
 
-      <div className="flex items-center gap-2.5">
-        <a href="/" className="h-8 px-3 rounded-full glass-pill grid place-items-center text-white/80 text-xs no-underline">
-          Landing Page
+      <div className="top-actions">
+        <a href="/" className="top-action glass-pill no-underline">
+          Site
         </a>
         <button
           type="button"
           onClick={onToggleTheme}
-          className="h-8 px-2 rounded-full glass-pill grid place-items-center text-white/80 text-[10px]"
+          className="top-action glass-pill"
           aria-label="Toggle theme"
           title="Toggle theme"
         >
-          {theme === 'dark' ? '☀' : '☾'}
+          {theme === 'dark' ? 'Light' : 'Dark'}
         </button>
         <motion.button
           type="button"
-          className="relative h-8 w-8 rounded-full glass-pill grid place-items-center text-white/80 text-xs"
-          animate={
-            bellRing
-              ? { rotate: [-15, 15, -10, 10, 0] }
-              : { rotate: 0 }
-          }
+          className="relative icon-action glass-pill"
+          aria-label="Notifications"
+          animate={bellRing ? { rotate: [-15, 15, -10, 10, 0] } : { rotate: 0 }}
           transition={{ duration: 0.5 }}
         >
-          ◔
+          !
           <motion.span
             className="absolute top-1 right-1 h-2.5 w-2.5 rounded-full bg-[#ff4757]"
             initial={{ scale: 0 }}
@@ -58,8 +59,8 @@ export default function TopNav({ tabs, activeTab, onTabChange, bellRing, theme, 
             transition={{ type: 'spring', stiffness: 300, damping: 20 }}
           />
         </motion.button>
-        <div className="h-8 w-8 rounded-full bg-gradient-to-br from-[#a855f7] to-[#3b82f6] grid place-items-center text-[10px] font-semibold">
-          UR
+        <div className="h-8 w-8 rounded-full bg-gradient-to-br from-[#2dd4bf] to-[#6366f1] grid place-items-center text-[10px] font-semibold">
+          NV
         </div>
       </div>
     </motion.header>

@@ -29,7 +29,12 @@ const aiEnabledFromEnv = bool(process.env.FEATURE_AI, false);
 
 const required = [];
 if (process.env.NODE_ENV === 'production') {
-  required.push('GITHUB_TOKEN', 'GITHUB_WEBHOOK_SECRET');
+  const hasGitHubApp = Boolean(
+    process.env.GITHUB_APP_ID
+      && (process.env.GITHUB_APP_PRIVATE_KEY || process.env.GITHUB_APP_PRIVATE_KEY_PATH),
+  );
+  if (!hasGitHubApp) required.push('GITHUB_TOKEN');
+  required.push('GITHUB_WEBHOOK_SECRET');
   if (aiEnabledFromEnv) required.push('ANTHROPIC_API_KEY');
 }
 for (const key of required) {

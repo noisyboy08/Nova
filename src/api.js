@@ -5,6 +5,7 @@ import { listInstallations, stats as installStats } from './installations/regist
 import { isAppAuthEnabled } from './github/app-auth.js';
 import { ghFetch } from './github/index.js';
 import runReviewPipeline from './pipeline.js';
+import logger from './utils/logger.js';
 
 export function createApiRouter() {
   const router = express.Router();
@@ -182,7 +183,7 @@ export function createApiRouter() {
         },
       });
     } catch (error) {
-      console.error('Manual review error:', error);
+      logger.error('Manual review error:', error);
       res.status(500).json({ 
         error: 'Failed to review PR', 
         message: error.message 

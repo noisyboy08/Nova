@@ -1,250 +1,455 @@
-<div align="center">
-
 # Nova
 
-### The autonomous GitHub PR reviewer that ships in 60 seconds.
+Nova is a production-ready GitHub pull request reviewer. It receives GitHub webhook events, analyzes the pull request diff, scores risk, checks security issues, stores review history, and exposes a dashboard at `/dashboard`.
 
-Reviews every pull request the moment it opens — scans for secrets, CVEs, OWASP Top 10, architecture risk, test gaps, and more. Free-tier friendly. Optional Claude narrative layer.
+The project is designed to run well on Vercel:
 
-[Install on GitHub](#-install-as-a-github-app-recommended) · [Self-host](#-self-host) · [Features](#-20-analyzers) · [Dashboard](#-dashboard)
+- `api/index.js` runs the Express backend as a Vercel Serverless Function.
+- `public/dashboard` is the built React dashboard served as static files.
+- Upstash Redis is used for persistent production storage.
+- Vercel Cron can run background learning jobs.
+- GitHub can connect through either a GitHub App or a fine-grained personal access token.
 
-[![Deploy to Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fyourusername%2Fnova&env=GITHUB_WEBHOOK_SECRET,UPSTASH_REDIS_REST_URL,UPSTASH_REDIS_REST_TOKEN,GITHUB_TOKEN,CRON_SECRET&envDescription=See%20docs%2Fdeploy-vercel.md&envLink=https%3A%2F%2Fgithub.com%2Fyourusername%2Fnova%2Fblob%2Fmain%2Fdocs%2Fdeploy-vercel.md)
-[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy)
-[![Deploy on Railway](https://railway.app/button.svg)](https://railway.app/new)
-[![Deploy to Heroku](https://www.herokucdn.com/deploy/button.svg)](https://heroku.com/deploy)
-[![Run on Docker](https://img.shields.io/badge/docker-nova-2496ED?logo=docker&logoColor=white)](#-docker)
+## What Nova Does
 
-</div>
+- Reviews GitHub pull requests from webhook events.
+- Verifies webhook signatures with `GITHUB_WEBHOOK_SECRET`.
+- Reads PR files and diffs through the GitHub API.
+- Runs rule-based analyzers for secrets, risky changes, dependency issues, PR size, missing tests, architecture risk, OWASP categories, licenses, and sensitive data.
+- Adds a verdict, risk score, markdown review, labels, optional assignees, and optional notifications.
+- Stores review history, repository patterns, leaderboard data, and installation metadata.
+- Shows operational metrics in the dashboard.
+- Supports optional Claude analysis through `ANTHROPIC_API_KEY`.
 
----
+## Architecture
 
-## Why
+```text
+GitHub PR event
+  -> /github-webhook
+  -> Express app in api/index.js
+  -> webhook verifier
+  -> GitHub client
+  -> review pipeline
+  -> analyzers
+  -> formatter
+  -> GitHub comments/labels
+  -> Upstash Redis or local lowdb
+  -> /dashboard API views
+```
 
-Every PR in your repo deserves the same rigorous, five-second, senior-engineer review. Nova gives you that — without hiring one. It reads the diff, the git history, the dependency tree, the OWASP checklist, and posts a **structured review with a risk score, inline fix suggestions, and auto-generated tests** in ~3-8 seconds flat.
+## Repository Layout
 
-| Before Nova | After Nova |
-|---|---|
-| Secrets leak into main | Never merged — caught in regex + semantic pass |
-| Vulnerable deps slip through | Every `package.json` change cross-checked against OSV.dev |
-| 800-line PRs land unreviewed | Auto-split suggestions before a human wastes hours |
-| `APPROVED` rubber-stamps | Every PR gets a risk score 0-100 + colored label |
-| "Tests? We'll add them later." | Nova writes the missing tests and posts them |
+```text
+api/index.js                  Vercel serverless entry
+src/app.js                    Express app factory
+src/index.js                  Local/long-running server entry
+src/api.js                    Dashboard and manual-review API routes
+src/webhook/                  GitHub webhook verification and routing
+src/github/                   GitHub REST client, PAT mode, GitHub App auth
+src/pipeline.js               Review orchestration
+src/analyzer/                 Review analyzers
+src/formatter/                Markdown comments, cards, risk display
+src/storage/                  Upstash Redis or local lowdb storage
+src/learning/                 Patterns, leaderboard, review history
+dashboard/                    React + Vite dashboard source
+public/dashboard/             Built dashboard served in production
+docs/                         Supporting deployment and feature docs
+tests/                        Node test suite
+vercel.json                   Vercel build, rewrites, function, cron config
+.env.example                  Safe environment template
+```
 
----
+## Production Deployment on Vercel
 
-## 🚀 Quick Start (5 minutes)
+### 1. Create External Services
 
-There are three ways to run Nova, pick whichever fits:
+Create an Upstash Redis database:
 
-### Path 1 — Install as a GitHub App (recommended)
+1. Go to `https://console.upstash.com`.
+2. Create a Redis database in the region closest to your users.
+3. Copy:
+   - `UPSTASH_REDIS_REST_URL`
+   - `UPSTASH_REDIS_REST_TOKEN`
 
-Best for: **teams, multiple repos, zero ongoing maintenance.**
-See **[docs/install-as-github-app.md](docs/install-as-github-app.md)** for the 4-step app creation (~3 minutes) or jump to [the quick version](#-install-as-a-github-app-recommended).
+Vercel Serverless Functions do not keep durable local files, so Upstash is required for real production use.
 
-### Path 2 — Personal Access Token + your own webhook
+### 2. Import the Repo to Vercel
 
-Best for: **solo devs, personal repos, zero-signup setup.**
+1. Push this repository to GitHub.
+2. Open `https://vercel.com/new`.
+3. Import the repository.
+4. Use framework preset `Other`.
+5. Keep build settings from `vercel.json`.
+
+Current Vercel build behavior:
+
+```json
+{
+  "installCommand": "npm install --include=dev",
+  "buildCommand": "npm --prefix dashboard install && npm --prefix dashboard run build"
+}
+```
+
+The landing page is served from `landing.html`; the Vercel build intentionally builds the production dashboard only. The separate `landingpage-codespaces-` Next app is not required for Vercel production.
+
+### 3. Set Vercel Environment Variables
+
+Required for all production deployments:
 
 ```bash
-git clone https://github.com/yourusername/nova
-cd nova
-npm install
-npm run wizard        # interactive setup, writes .env
-npm start             # in one terminal
-npm run tunnel        # in another — gives you a public https URL
+NODE_ENV=production
+PUBLIC_URL=https://your-project.vercel.app
+GITHUB_WEBHOOK_SECRET=replace-with-random-secret
+UPSTASH_REDIS_REST_URL=https://...
+UPSTASH_REDIS_REST_TOKEN=...
+CRON_SECRET=replace-with-random-secret
 ```
 
-Then paste the `https://…trycloudflare.com/github-webhook` URL + the secret printed by the wizard into **Settings → Webhooks** on any repo you own. Done.
-
-### Path 3 — One-click deploy to the cloud
-
-Best for: **always-on hosting, zero local setup.** All free tiers.
-
-| Platform | Click | Notes |
-|---|---|---|
-| **Vercel** ★ | [![Deploy to Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fnoisyboy08%2Fopenclaw-pr-reviewer&env=GITHUB_WEBHOOK_SECRET,UPSTASH_REDIS_REST_URL,UPSTASH_REDIS_REST_TOKEN,GITHUB_TOKEN,CRON_SECRET&envDescription=See%20docs%2Fdeploy-vercel.md&envLink=https%3A%2F%2Fgithub.com%2Fnoisyboy08%2Fopenclaw-pr-reviewer%2Fblob%2Fmain%2Fdocs%2Fdeploy-vercel.md) | serverless + Upstash Redis — [full guide](docs/deploy-vercel.md) |
-| Render | [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy) | persistent disk, simplest |
-| Railway | [![Deploy on Railway](https://railway.app/button.svg)](https://railway.app/new) | similar to Render |
-| Heroku | [![Deploy to Heroku](https://www.herokucdn.com/deploy/button.svg)](https://heroku.com/deploy) | requires credit card |
-| Fly.io | `flyctl launch --copy-config` | edge CDN |
-
-After deploy, set `GITHUB_TOKEN` + `GITHUB_WEBHOOK_SECRET` in the platform's env vars, then point your GitHub webhook at `https://<your-app>/github-webhook`.
-
-> **Note for Vercel:** you must also add [Upstash Redis](https://upstash.com) (free tier) for persistent state — serverless functions have no filesystem. The storage layer auto-detects and uses it. See [docs/deploy-vercel.md](docs/deploy-vercel.md) for the 8-minute walkthrough.
-
----
-
-## ⚡ Install as a GitHub App (recommended)
-
-One-click-to-use experience for everyone who wants to install your bot on their own repos.
-
-**Host it once, let anyone install it.**
-
-1. Deploy Nova anywhere (Render/Railway/Fly — see above)
-2. Create a GitHub App pointing at your deployment — [step-by-step guide →](docs/install-as-github-app.md)
-3. Share `https://github.com/apps/<your-app-slug>` — users click Install, pick repos, done.
-
-No PAT. No webhook secret. No `.env` editing for end users. They just click Install.
-
----
-
-## 🐳 Docker
+Generate strong secrets locally:
 
 ```bash
-docker build -t nova .
-docker run -d -p 3000:3000 --env-file .env -v $(pwd)/data:/app/data nova
+node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
 ```
 
-Or use the included compose file to run the full stack (backend + dashboard + landing) with one command:
+Choose one GitHub auth mode.
+
+GitHub App mode, recommended:
 
 ```bash
-npm run docker:prod:up                     # builds and runs backend + landing (+ dashboard served at /dashboard)
-npm run docker:prod:logs                   # follow logs
-npm run docker:prod:down                   # stop stack
-
-# Optional public tunnel
-docker compose --profile tunnel up -d      # full stack + public URL for backend
-```
-
----
-
-## 📦 Project Structure
-
-```
-openclaw-pr-reviewer/
-├─ SKILL.md                     # OpenClaw skill definition
-├─ Dockerfile / docker-compose.yml
-├─ render.yaml / railway.toml / fly.toml / app.json
-├─ scripts/
-│  ├─ setup-wizard.js           # npm run wizard
-│  ├─ tunnel.js                 # npm run tunnel (cloudflared)
-│  ├─ seed.js                   # demo data for dashboard
-│  └─ simulate-pr.js            # end-to-end dry run
-├─ src/
-│  ├─ config.js                 # env-driven config
-│  ├─ index.js                  # Express server + landing page + /setup
-│  ├─ api.js                    # /api/* dashboard endpoints
-│  ├─ pipeline.js               # review orchestration
-│  ├─ webhook/                  # verifier · router · dispatcher
-│  ├─ github/                   # REST client + App auth + PAT fallback
-│  │  └─ app-auth.js            # JWT signing + installation tokens
-│  ├─ installations/            # multi-tenant registry
-│  ├─ analyzer/                 # 20 analyzers (bugs · security · OWASP · …)
-│  ├─ formatter/                # GitHub comment · risk meter · cards
-│  ├─ personality/              # strict · mentor · fast · senior
-│  ├─ learning/                 # history · patterns · leaderboard
-│  ├─ notifications/            # slack · telegram · discord
-│  ├─ integrations/             # jira · linear · CVE · SPDX
-│  └─ utils/                    # logger · retry · truncator · language
-├─ prompts/                     # 9 AI prompt templates
-├─ dashboard/                   # React 18 + Vite + Tailwind + Framer Motion
-│  └─ src/pages/                # Overview · Reviews · Leaderboard · Security · Settings
-├─ data/                        # lowdb JSON — reviews, patterns, leaderboard, installations
-├─ docs/                        # setup, features, security, personalities, GitHub App
-└─ tests/                       # node --test
-```
-
----
-
-## 🎯 20 Analyzers
-
-All 20 run **in parallel** on every PR. Any one can be toggled via a `FEATURE_*` env var.
-
-**Intelligence** — Auto-fix suggestions · Risk score (0-100) · Dependency CVEs · PR size enforcer · Git history context · Multi-language awareness
-**Security** — Secret scanner · License compliance · OWASP Top 10 · Sensitive data leak detection
-**Team** — Smart auto-assign (git-blame) · Jira/Linear linking · Auto-changelog · Team leaderboard
-**UX** — Personality modes · Slack/Telegram/Discord cards · Pattern learning per author · Praise good code
-**Advanced AI** — Architecture impact analysis · Auto-generated unit tests
-
-Full detail: [docs/features.md](docs/features.md)
-
----
-
-## 📊 Dashboard
-
-```bash
-npm run dashboard         # dev server on :5173
-npm run dashboard:build   # prod build served by the backend at /dashboard
-```
-
-- **Overview** — animated arc gauge, count-up stats, live review feed
-- **Reviews** — full history table, filter by repo/author/verdict
-- **Leaderboard** — per-dev rankings with gold/silver/bronze
-- **Security** — OWASP breakdown, CVE timeline, secrets found
-- **Settings** — toggle every feature, set personality, test webhook
-
-Premium dark theme (Linear-meets-Vercel), Framer Motion animations, Recharts visualizations.
-
----
-
-## 🔐 Environment
-
-The wizard writes this for you, but here's the full list:
-
-```bash
-# Auth (pick one)
-GITHUB_TOKEN=                         # Personal Access Token
-GITHUB_APP_ID=                        # App ID if using GitHub App
+GITHUB_APP_ID=
 GITHUB_APP_CLIENT_ID=
-GITHUB_APP_PRIVATE_KEY=               # PEM contents (with \n) — or path below
-GITHUB_APP_PRIVATE_KEY_PATH=
-GITHUB_APP_SLUG=                      # for /install redirects
+GITHUB_APP_CLIENT_SECRET=
+GITHUB_APP_PRIVATE_KEY=
+GITHUB_APP_SLUG=
+```
 
-# Webhook signature
-GITHUB_WEBHOOK_SECRET=
+Notes:
 
-# Optional AI (everything works without this)
-FEATURE_AI=false                      # set true + key for Claude narrative
+- `GITHUB_APP_PRIVATE_KEY` should contain the PEM value. In Vercel, paste it with escaped newlines or use the multiline secret editor if available.
+- `GITHUB_APP_SLUG` powers the `/install` redirect.
+- GitHub App mode is best for real users because they can install Nova on selected repositories without sharing personal tokens.
+
+PAT mode, useful for a single owner account:
+
+```bash
+GITHUB_TOKEN=
+```
+
+Use a fine-grained GitHub token with repository access and these practical permissions:
+
+- Contents: read
+- Pull requests: read/write
+- Issues: read/write, if you want PR comments and labels
+- Metadata: read
+
+Optional AI mode:
+
+```bash
+FEATURE_AI=false
 ANTHROPIC_API_KEY=
 ANTHROPIC_MODEL=claude-opus-4-5
-
-# Server
-PORT=3000
-NODE_ENV=production
-PUBLIC_URL=https://your-deployment.example.com
-REVIEW_PERSONALITY=senior             # strict | mentor | fast | senior
-
-# 20 feature flags — all default on except notifications/jira
-FEATURE_SECRET_SCANNER=true
-FEATURE_OWASP=true
-# ...see .env.example for the full list
 ```
 
----
-
-## 🛠️ Development
+Optional notifications:
 
 ```bash
-npm run setup             # installs backend + dashboard + landing deps
-npm run dev               # backend with nodemon on :3000
-npm run dashboard         # dashboard on :5173
-npm run landing:dev       # landing page on :3001
-npm run dev:all           # backend + dashboard + landing in one command
-npm test                  # unit tests (node --test)
-npm run verify            # test + dashboard build + landing build
-npm run seed              # populate fake reviews for dashboard demo
-node scripts/simulate-pr.js   # dry-run the entire pipeline end-to-end
+FEATURE_SLACK=false
+SLACK_WEBHOOK_URL=
+FEATURE_DISCORD=false
+DISCORD_WEBHOOK_URL=
+FEATURE_TELEGRAM=false
+TELEGRAM_BOT_TOKEN=
+TELEGRAM_CHAT_ID=
 ```
 
-### Frontend wiring
+### 4. Deploy
 
-- Backend root (`/`) redirects to `LANDING_URL` (default `http://localhost:3001`)
-- Dashboard is served at `/dashboard` by backend when built (`npm run dashboard:build`)
-- In production, set these env vars explicitly:
-  - `PUBLIC_URL=https://your-backend-domain`
-  - `LANDING_URL=https://your-landing-domain`
-  - `CORS_ORIGINS=https://your-backend-domain,https://your-landing-domain`
+Click Deploy in Vercel.
 
----
+After deployment, verify:
 
-## 🤝 Contributing
+```bash
+curl https://your-project.vercel.app/health
+```
 
-PRs welcome. Nova will review itself — meta-eat-your-own-dogfood style.
+Expected:
 
----
+```json
+{
+  "status": "ok",
+  "storage": "upstash",
+  "auth": {
+    "githubApp": true,
+    "pat": false
+  }
+}
+```
 
-## 📜 License
+Dashboard:
 
-MIT — do whatever you want with it.
+```text
+https://your-project.vercel.app/dashboard
+```
 
-Built with ❤️ · Secrets handled securely · Zero telemetry
+Install redirect:
+
+```text
+https://your-project.vercel.app/install
+```
+
+## GitHub App Setup
+
+Use this path for a product that real users can install.
+
+1. Open GitHub Developer Settings.
+2. Create a new GitHub App.
+3. Set:
+   - Homepage URL: `https://your-project.vercel.app`
+   - Webhook URL: `https://your-project.vercel.app/github-webhook`
+   - Webhook secret: same value as `GITHUB_WEBHOOK_SECRET`
+   - Setup URL: `https://your-project.vercel.app/setup`
+4. Subscribe to pull request events.
+5. Grant permissions:
+   - Contents: read
+   - Pull requests: read/write
+   - Issues: read/write
+   - Metadata: read
+6. Generate a private key.
+7. Add the App ID, Client ID, Client Secret, private key, and slug to Vercel.
+8. Redeploy so the function receives the new env vars.
+9. Visit `/install` and install the app on a repository.
+10. Open a pull request to verify Nova comments.
+
+## Local Development
+
+Install dependencies:
+
+```bash
+npm install
+npm --prefix dashboard install
+```
+
+Create local env:
+
+```bash
+copy .env.example .env
+```
+
+Start backend:
+
+```bash
+npm run dev
+```
+
+Start dashboard:
+
+```bash
+npm run dashboard
+```
+
+Local URLs:
+
+```text
+Backend:   http://localhost:3000
+Health:    http://localhost:3000/health
+Dashboard: http://localhost:5173/dashboard
+```
+
+For webhook testing, expose the backend with a tunnel and add the public URL to a GitHub repository webhook:
+
+```bash
+npm run tunnel
+```
+
+Webhook payload URL:
+
+```text
+https://your-tunnel-url/github-webhook
+```
+
+## Commands
+
+```bash
+npm start                    Start production-style backend locally
+npm run dev                  Start backend with nodemon
+npm run dashboard            Start Vite dashboard dev server
+npm run dashboard:build      Build dashboard into public/dashboard
+npm test                     Run Node unit tests
+npm run verify               Run CI verification checks
+npm run health-gate          Validate production readiness basics
+npm run prod:check           Run health gate and verification
+npm run seed                 Seed local demo data
+npm run wizard               Interactive local setup
+```
+
+## API Routes
+
+Public/runtime:
+
+```text
+GET  /                         Landing page
+GET  /health                   Health and auth/storage status
+GET  /install                  Redirect to GitHub App install page
+GET  /setup                    GitHub App setup callback page
+POST /github-webhook           GitHub webhook receiver
+GET  /dashboard                Dashboard static app
+```
+
+Dashboard API:
+
+```text
+GET  /api/stats
+GET  /api/reviews?limit=100
+GET  /api/reviews/:owner/:repo
+GET  /api/reviews/author/:author
+GET  /api/leaderboard
+GET  /api/security
+GET  /api/patterns/:author
+GET  /api/settings
+POST /api/settings
+POST /api/test-webhook
+GET  /api/installations
+GET  /api/app
+POST /api/review
+```
+
+Cron:
+
+```text
+GET  /internal/cron/pattern-sweep
+POST /internal/cron/pattern-sweep
+```
+
+Vercel Cron sends a GET request and automatically includes `Authorization: Bearer $CRON_SECRET` when `CRON_SECRET` is configured in the project. Nova validates that header.
+
+## Dashboard
+
+The dashboard is built with React, Vite, Tailwind, Recharts, and Framer Motion.
+
+It includes:
+
+- Overview metrics.
+- Review activity chart.
+- Verdict distribution.
+- OWASP/security chart.
+- Recent reviews table.
+- Active repository panel.
+- Security alert panel.
+- Settings and GitHub App status.
+- Responsive layout for desktop, tablet, and mobile.
+- Graceful fallback data when the API is unavailable, so the product surface does not blank out during previews.
+
+Production dashboard build output lives in `public/dashboard`.
+
+## Storage
+
+Nova uses `src/storage/index.js`.
+
+Production on Vercel:
+
+```bash
+UPSTASH_REDIS_REST_URL=
+UPSTASH_REDIS_REST_TOKEN=
+```
+
+Local development:
+
+```text
+data/
+```
+
+If Upstash env vars exist, Nova uses Redis. Otherwise it uses lowdb JSON files.
+
+## Security Model
+
+- Webhook payloads are verified with HMAC SHA-256.
+- GitHub App private keys and PATs must stay in Vercel env vars.
+- `.env`, keys, logs, and local data are ignored by git.
+- Secrets are redacted by the logger.
+- Cron endpoints require `CRON_SECRET`.
+- CORS allows configured origins and local dev defaults.
+- Security scanning runs in GitHub Actions.
+- CI blocks obvious production console calls and missing env documentation.
+
+## Production Checklist
+
+Before real users use it:
+
+- Vercel production deploy is green.
+- `PUBLIC_URL` points to the production Vercel URL.
+- `GITHUB_WEBHOOK_SECRET` in GitHub equals the Vercel env value.
+- Upstash REST URL and token are set.
+- `CRON_SECRET` is set.
+- GitHub App permissions are correct.
+- `/health` returns `status: ok`.
+- `/health` returns `storage: upstash`.
+- `/dashboard` loads.
+- A test PR triggers a Nova review.
+- GitHub Actions CI is green.
+- Vercel function logs show no repeated auth/storage errors.
+
+## Troubleshooting
+
+`/health` says `storage: lowdb` on Vercel:
+
+- Add `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`.
+- Redeploy after adding env vars.
+
+Webhook returns 401:
+
+- Confirm GitHub webhook secret matches `GITHUB_WEBHOOK_SECRET`.
+- Confirm content type is `application/json`.
+- Confirm GitHub sends the `pull_request` event.
+
+Nova cannot comment on PRs:
+
+- In GitHub App mode, check Pull requests and Issues permissions.
+- In PAT mode, check token repo access and write permissions.
+- Confirm the app/token has access to that repository.
+
+`/install` returns configuration error:
+
+- Set `GITHUB_APP_SLUG`.
+- Redeploy.
+
+Dashboard loads but has demo data:
+
+- The dashboard could not reach `/api/*`, or there are no stored reviews yet.
+- Check Vercel function logs.
+- Open a PR to generate live data.
+
+Vercel Cron returns 401:
+
+- Set `CRON_SECRET` in Vercel.
+- Redeploy.
+- Vercel sends it as `Authorization: Bearer <secret>`.
+
+Next landing build hangs locally:
+
+- The production Vercel deployment does not need the separate `landingpage-codespaces-` app.
+- The deployed landing page is `landing.html`.
+- Use the dashboard build for Vercel production.
+
+## Verification
+
+Run before pushing:
+
+```bash
+npm run verify
+npm test
+npm --prefix dashboard run build
+npm run health-gate
+```
+
+The GitHub Actions workflow runs verification, tests, security scanning, dashboard build, and Docker build stages.
+
+## Vercel Notes
+
+Vercel Cron invokes GET requests for configured paths and recommends securing them with `CRON_SECRET` sent in the Authorization header. See:
+
+- https://vercel.com/docs/cron-jobs/
+- https://vercel.com/docs/cron-jobs/manage-cron-jobs
+
+## License
+
+MIT
