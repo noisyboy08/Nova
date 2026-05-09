@@ -10,7 +10,7 @@ const log = logger.child('server');
 const app = createApp();
 
 app.listen(config.server.port, () => {
-  log.info(`ClawReview listening on :${config.server.port} (${config.server.env})`);
+  log.info(`Nova listening on :${config.server.port} (${config.server.env})`);
   log.info(`Personality: ${config.review.personality}`);
   log.info(`Storage: ${storageBackend()}`);
   log.info(

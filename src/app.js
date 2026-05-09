@@ -17,7 +17,7 @@ import handleWebhook from './webhook/index.js';
 import createApiRouter from './api.js';
 import { isAppAuthEnabled } from './github/app-auth.js';
 import { stats as installStats } from './installations/registry.js';
-import { renderSetupPage } from './landing.js';
+import { renderInstallNotConfiguredPage, renderSetupPage, renderSigninPage } from './landing.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -118,14 +118,21 @@ export function createApp({ serveDashboard = true } = {}) {
   // GitHub app install redirect
   app.get('/install', (req, res) => {
     const slug = config.github.app.slug;
-    if (!slug) {
-      return res
-        .status(503)
-        .send(
-          'GitHub App not configured. Set GITHUB_APP_SLUG in env vars or use a Personal Access Token.',
-        );
+    const legacyPlaceholder = ['openclaw', 'nora', 'nova'].includes(String(slug).toLowerCase());
+    if (!slug || legacyPlaceholder) {
+      return res.status(200).type('html').send(renderInstallNotConfiguredPage({ slug }));
     }
     res.redirect(302, `https://github.com/apps/${slug}/installations/new`);
+  });
+
+  app.get('/signin', (req, res) => {
+    const slug = config.github.app.slug;
+    const legacyPlaceholder = ['openclaw', 'nora', 'nova'].includes(String(slug).toLowerCase());
+    const appEnabled = isAppAuthEnabled() && slug && !legacyPlaceholder;
+    res.type('html').send(renderSigninPage({
+      appEnabled,
+      installUrl: appEnabled ? `https://github.com/apps/${slug}/installations/new` : null,
+    }));
   });
 
   // Setup page

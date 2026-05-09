@@ -12,8 +12,8 @@ export default function HeroStatCard({ value }) {
         <p className="text-sm text-white/70 mt-3 relative z-[1]">Reviews completed across connected repositories</p>
       </div>
       <div className="flex flex-wrap items-center gap-2 relative z-[1]">
-        <button type="button" className="btn-solid">Trigger Manual Review</button>
-        <button type="button" className="btn-ghost">Add Repository</button>
+        <a href="/setup" className="btn-solid no-underline">Manual Review Setup</a>
+        <a href="/install" className="btn-ghost no-underline">Add Repository</a>
       </div>
     </motion.section>
   );

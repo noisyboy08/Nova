@@ -30,6 +30,6 @@ test('build comment produces markdown with verdict', () => {
     },
     { prTitle: 't', author: 'u', additions: 1, deletions: 0, changedFiles: 1 },
   );
-  assert.match(comment, /ClawReview/);
+  assert.match(comment, /Nova AI Code Review/);
   assert.match(comment, /APPROVED/);
 });

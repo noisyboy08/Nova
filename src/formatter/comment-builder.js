@@ -2,15 +2,15 @@ import riskMeter from './risk-meter.js';
 import { applyPersonality } from '../personality/index.js';
 
 const VERDICT_META = {
-  APPROVED: { emoji: '✅', label: 'APPROVED' },
-  NEEDS_CHANGES: { emoji: '⚠️', label: 'NEEDS_CHANGES' },
-  FYI_ONLY: { emoji: '💬', label: 'FYI_ONLY' },
+  APPROVED: { emoji: ':white_check_mark:', label: 'APPROVED' },
+  NEEDS_CHANGES: { emoji: ':warning:', label: 'NEEDS_CHANGES' },
+  FYI_ONLY: { emoji: ':speech_balloon:', label: 'FYI_ONLY' },
 };
 
 function owaspTable(results = []) {
   if (!results.length) return '';
   const rows = results
-    .map((r) => `| ${r.code} ${r.name} | ${r.status === 'PASS' ? '✅ PASS' : '❌ FAIL'} | ${r.reason || '-'} |`)
+    .map((r) => `| ${r.code} ${r.name} | ${r.status === 'PASS' ? 'PASS' : 'FAIL'} | ${r.reason || '-'} |`)
     .join('\n');
   return `| OWASP Category | Status | Notes |\n|---|---|---|\n${rows}`;
 }
@@ -18,7 +18,7 @@ function owaspTable(results = []) {
 function secretsBlock(secrets) {
   if (!secrets?.findings?.length) return '';
   const rows = secrets.findings.map((f) => `- **${f.type}** (${f.source}): \`${f.match}\``).join('\n');
-  return `> 🚨 **SECRETS DETECTED** — this PR is automatically marked **NEEDS_CHANGES**.\n${rows}`;
+  return `> **SECRETS DETECTED** - this PR is automatically marked **NEEDS_CHANGES**.\n${rows}`;
 }
 
 function depsBlock(deps, licenses) {
@@ -26,13 +26,13 @@ function depsBlock(deps, licenses) {
   if (deps?.cves?.length) {
     parts.push('**Vulnerable dependencies:**');
     for (const cve of deps.cves.slice(0, 10)) {
-      parts.push(`- \`${cve.package}@${cve.version}\` — ${cve.id} (${cve.severity}): ${cve.summary}`);
+      parts.push(`- \`${cve.package}@${cve.version}\` - ${cve.id} (${cve.severity}): ${cve.summary}`);
     }
   }
   if (licenses?.flagged?.length) {
     parts.push('**Flagged licenses:**');
-    for (const l of licenses.flagged) {
-      parts.push(`- \`${l.name}\` uses **${l.license}** — may be incompatible with commercial projects.`);
+    for (const license of licenses.flagged) {
+      parts.push(`- \`${license.name}\` uses **${license.license}** - may be incompatible with commercial projects.`);
     }
   }
   return parts.join('\n');
@@ -41,19 +41,19 @@ function depsBlock(deps, licenses) {
 function sensitiveBlock(sensitive) {
   if (!sensitive?.count) return '';
   const rows = sensitive.findings
-    .map((f) => `- **${f.type}** in \`${f.file}\`: \`${f.match}\``)
+    .map((finding) => `- **${finding.type}** in \`${finding.file}\`: \`${finding.match}\``)
     .join('\n');
-  return `> ⚠️ **Sensitive data in non-test files**\n${rows}`;
+  return `> **Sensitive data in non-test files**\n${rows}`;
 }
 
 function sizeBlock(size) {
   if (!size?.tooLarge) return '';
-  return `> 📦 **PR is too large to review safely.** ${size.reason}\n\n${size.suggestion}`;
+  return `> **PR is too large to review safely.** ${size.reason}\n\n${size.suggestion}`;
 }
 
 function archBlock(arch) {
   if (!arch || !arch.reasoning) return '';
-  return `**Blast radius:** ${arch.blastRadius} — ${arch.reasoning}` +
+  return `**Blast radius:** ${arch.blastRadius} - ${arch.reasoning}` +
     (arch.atRisk?.length ? `\n**At risk:** ${arch.atRisk.join(', ')}` : '');
 }
 
@@ -62,7 +62,7 @@ function fixesBlock(fixSuggestions = []) {
   return fixSuggestions
     .map(
       (fix) =>
-        `<details><summary>🛠️ Suggested fix: ${fix.description.slice(0, 120)}</summary>\n\n\`\`\`${fix.language}\n${fix.code}\n\`\`\`\n</details>`,
+        `<details><summary>Suggested fix: ${fix.description.slice(0, 120)}</summary>\n\n\`\`\`${fix.language}\n${fix.code}\n\`\`\`\n</details>`,
     )
     .join('\n\n');
 }
@@ -70,102 +70,95 @@ function fixesBlock(fixSuggestions = []) {
 function testsBlock(tests) {
   if (!tests?.generated?.length) return '';
   const blocks = tests.generated.map(
-    (t) =>
-      `<details><summary>🧪 Suggested tests for <code>${t.function}</code> in <code>${t.file}</code></summary>\n\n${t.code}\n\n</details>`,
+    (test) =>
+      `<details><summary>Suggested tests for <code>${test.function}</code> in <code>${test.file}</code></summary>\n\n${test.code}\n\n</details>`,
   );
   return blocks.join('\n\n');
 }
 
 function riskBreakdown(risk) {
   if (!risk?.breakdown?.length) return '';
-  return risk.breakdown.map((b) => `- ${b.label}: **+${b.points}**`).join('\n');
+  return risk.breakdown.map((breakdown) => `- ${breakdown.label}: **+${breakdown.points}**`).join('\n');
 }
 
 export function buildComment(analysis, prData) {
-  const { review, verdict, risk, secrets, deps, licenses, owasp, architecture, sensitive, size, tests, fixSuggestions, praise, diffMeta } = analysis;
+  const {
+    review,
+    verdict,
+    risk,
+    secrets,
+    deps,
+    licenses,
+    owasp,
+    architecture,
+    sensitive,
+    size,
+    tests,
+    fixSuggestions,
+    praise,
+    diffMeta,
+  } = analysis;
   const meta = VERDICT_META[verdict] || VERDICT_META.FYI_ONLY;
 
   const parts = [
-    `## 🤖 ClawReview — AI Code Review`,
-    ``,
+    '## Nova AI Code Review',
+    '',
     `**PR:** ${prData.prTitle}  `,
     `**Author:** @${prData.author}  `,
     `**Changes:** \`+${prData.additions}\` / \`-${prData.deletions}\` across ${prData.changedFiles} file(s)`,
-    ``,
-    `### 📊 Risk Score`,
+    '',
+    '### Risk Score',
     riskMeter(risk.score, risk.level),
-    ``,
+    '',
     riskBreakdown(risk),
-    ``,
-    `### 📋 Summary`,
+    '',
+    '### Summary',
     review.summary,
   ];
 
   if (secrets?.hasSecrets) {
-    parts.push(``, `### 🚨 Secrets`, secretsBlock(secrets));
+    parts.push('', '### Secrets', secretsBlock(secrets));
   }
 
-  parts.push(
-    ``,
-    `### 🐛 Bugs`,
-    review.bugs,
-    ``,
-    `### 🔒 Security`,
-    review.security,
-  );
+  parts.push('', '### Bugs', review.bugs, '', '### Security', review.security);
 
   if (owasp?.results?.length) {
-    parts.push(``, `### 🛡️ OWASP Top 10`, owaspTable(owasp.results));
+    parts.push('', '### OWASP Top 10', owaspTable(owasp.results));
   }
 
-  const deps_md = depsBlock(deps, licenses);
-  if (deps_md) parts.push(``, `### 📦 Dependencies`, deps_md);
+  const depsMd = depsBlock(deps, licenses);
+  if (depsMd) parts.push('', '### Dependencies', depsMd);
 
-  const sensitive_md = sensitiveBlock(sensitive);
-  if (sensitive_md) parts.push(``, `### 🕵️ Sensitive Data`, sensitive_md);
+  const sensitiveMd = sensitiveBlock(sensitive);
+  if (sensitiveMd) parts.push('', '### Sensitive Data', sensitiveMd);
 
-  parts.push(
-    ``,
-    `### 📝 Style`,
-    review.style,
-    ``,
-    `### 🧪 Tests`,
-    review.tests,
-  );
+  parts.push('', '### Style', review.style, '', '### Tests', review.tests);
 
-  const size_md = sizeBlock(size);
-  if (size_md) parts.push(``, `### 📦 PR Size`, size_md);
+  const sizeMd = sizeBlock(size);
+  if (sizeMd) parts.push('', '### PR Size', sizeMd);
 
-  const arch_md = archBlock(architecture);
-  if (arch_md) parts.push(``, `### 🏛️ Architecture`, arch_md);
+  const archMd = archBlock(architecture);
+  if (archMd) parts.push('', '### Architecture', archMd);
 
-  const fixes_md = fixesBlock(fixSuggestions);
-  if (fixes_md) parts.push(``, `### 🛠️ Fix Suggestions`, fixes_md);
+  const fixesMd = fixesBlock(fixSuggestions);
+  if (fixesMd) parts.push('', '### Fix Suggestions', fixesMd);
 
-  const tests_md = testsBlock(tests);
-  if (tests_md) parts.push(``, `### 🧬 Generated Tests`, tests_md);
+  const testsMd = testsBlock(tests);
+  if (testsMd) parts.push('', '### Generated Tests', testsMd);
 
   if (praise) {
-    parts.push(``, `### 🌟 Highlight`, `> ${praise}`);
+    parts.push('', '### Highlight', `> ${praise}`);
   }
 
-  parts.push(
-    ``,
-    `---`,
-    `### ${meta.emoji} Verdict: **${meta.label}**`,
-  );
+  parts.push('', '---', `### ${meta.emoji} Verdict: **${meta.label}**`);
 
   if (diffMeta?.truncated) {
-    parts.push(``, `_Note: diff was truncated for AI analysis (original ${diffMeta.originalLength} chars)._`);
+    parts.push('', `_Note: diff was truncated for AI analysis (original ${diffMeta.originalLength} chars)._`);
   }
 
-  parts.push(
-    ``,
-    `---`,
-    `🤖 _Reviewed automatically by [ClawReview](https://github.com/openclaw/clawreview) · ${new Date().toISOString().slice(0, 19)}Z_`,
-  );
+  parts.push('', '---', `_Reviewed automatically by [Nova](https://github.com/noisyboy08/Nova) - ${new Date().toISOString().slice(0, 19)}Z_`);
 
-  const raw = parts.filter((p) => p !== undefined).join('\n');
+  const raw = parts.filter((part) => part !== undefined).join('\n');
   return applyPersonality(raw);
 }
 

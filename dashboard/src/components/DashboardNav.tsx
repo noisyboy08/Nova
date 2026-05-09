@@ -11,7 +11,7 @@ export default function DashboardNav({ currentPage = 'overview' }: DashboardNavP
       <div className={styles.navContainer}>
         <div className={styles.navBrand}>
           <span className={styles.logo}>⚡</span>
-          <h2>ClawReview</h2>
+          <h2>Nova</h2>
         </div>
         <div className={styles.navLinks}>
           <a 

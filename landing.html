@@ -1,1122 +1,520 @@
-<!DOCTYPE html>
-<html lang="en" class="scroll-smooth">
-
+<!doctype html>
+<html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Blazing fast cloud developer environments</title>
-    <!-- Tailwind CSS (CDN for zero-build usage) -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    fontFamily: {
-                        sans: ['Inter', 'sans-serif'],
-                    },
-                    colors: {
-                        darkBg: '#0b0b0e',
-                        cardBg: '#15151a',
-                        accent: '#a855f7',
-                        textMuted: '#8a8f98'
-                    },
-                    backgroundImage: {
-                        'hero-glow': 'radial-gradient(circle at 50% 50%, rgba(168, 85, 247, 0.15) 0%, rgba(11, 11, 14, 0) 50%)',
-                        'pricing-gradient': 'linear-gradient(135deg, #3b82f6 0%, #a855f7 100%)'
-                    }
-                }
-            }
-        }
-    </script>
-    <!-- Inter Font -->
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <!-- Custom CSS for specific awwwards-level effects -->
-    <style>
-        body {
-            background-color: #0b0b0e;
-            color: #ffffff;
-            overflow-x: hidden;
-        }
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nova - AI Pull Request Reviews</title>
+  <meta name="description" content="Nova reviews GitHub pull requests, catches risky changes, scores security issues, and gives teams a production dashboard.">
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #070a10;
+      --panel: #111722;
+      --panel-2: #151c29;
+      --line: rgba(255,255,255,0.1);
+      --text: #f8fafc;
+      --muted: #96a3b8;
+      --green: #2dd4bf;
+      --blue: #6366f1;
+      --red: #fb7185;
+      --yellow: #fbbf24;
+    }
 
-        /* Glassmorphism utilities */
-        .glass {
-            background: rgba(21, 21, 26, 0.7);
-            backdrop-filter: blur(12px);
-            -webkit-backdrop-filter: blur(12px);
-            border: 1px solid rgba(255, 255, 255, 0.05);
-        }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background:
+        radial-gradient(circle at 8% 8%, rgba(45,212,191,0.14), transparent 28%),
+        radial-gradient(circle at 88% 12%, rgba(99,102,241,0.18), transparent 32%),
+        linear-gradient(180deg, #0b0f17 0%, var(--bg) 45%, #05070b 100%);
+      color: var(--text);
+      overflow-x: hidden;
+    }
 
-        /* Glow effect */
-        .glow-box {
-            position: relative;
-        }
+    a { color: inherit; text-decoration: none; }
+    .shell { width: min(1180px, calc(100% - 40px)); margin: 0 auto; }
 
-        .glow-box::after {
-            content: '';
-            position: absolute;
-            top: -2px;
-            left: -2px;
-            right: -2px;
-            bottom: -2px;
-            background: linear-gradient(45deg, rgba(59, 130, 246, 0.5), rgba(168, 85, 247, 0.5));
-            z-index: -1;
-            border-radius: inherit;
-            filter: blur(15px);
-            opacity: 0;
-            transition: opacity 0.3s ease;
-        }
+    .nav {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      border-bottom: 1px solid var(--line);
+      background: rgba(7,10,16,0.78);
+      backdrop-filter: blur(18px);
+    }
 
-        .glow-box:hover::after {
-            opacity: 1;
-        }
+    .nav-inner {
+      min-height: 72px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+    }
 
-        /* Gradient Text */
-        .text-gradient {
-            background-clip: text;
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-            background-image: linear-gradient(to right, #fff, #a855f7);
-        }
+    .brand, .nav-links, .nav-actions, .hero-actions, .status-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
 
-        /* Initial states for GSAP */
-        .gsap-fade-up {
-            opacity: 0;
-            transform: translateY(30px);
-        }
+    .mark {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      background: linear-gradient(135deg, var(--green), var(--blue));
+      color: white;
+      box-shadow: 0 14px 40px rgba(45,212,191,0.2);
+    }
 
-        .gsap-scale-up {
-            opacity: 0;
-            transform: scale(0.9);
-        }
+    .brand span { font-size: 20px; font-weight: 800; letter-spacing: -0.03em; }
+    .nav-links { color: var(--muted); font-size: 14px; }
+    .nav-links a:hover { color: var(--text); }
 
-        .gsap-slide-right {
-            opacity: 0;
-            transform: translateX(-30px);
-        }
+    .button {
+      min-height: 42px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      border-radius: 8px;
+      padding: 0 16px;
+      font-weight: 700;
+      border: 1px solid var(--line);
+      transition: transform 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+      cursor: pointer;
+      white-space: nowrap;
+    }
 
-        .gsap-slide-left {
-            opacity: 0;
-            transform: translateX(30px);
-        }
+    .button:hover { transform: translateY(-1px); }
+    .button.primary { background: #f8fafc; color: #07111f; border-color: transparent; }
+    .button.secondary { background: rgba(255,255,255,0.06); color: var(--text); }
+    .button.accent { background: linear-gradient(135deg, var(--green), var(--blue)); border-color: transparent; color: white; }
 
-        /* Dashboard Custom Styles */
-        .glow-bg-left {
-            position: absolute;
-            top: 10%;
-            left: -10%;
-            width: 1000px;
-            height: 1000px;
-            background: radial-gradient(circle at center, rgba(56, 114, 255, 0.15) 0%, rgba(11, 9, 20, 0) 60%);
-            border-radius: 50%;
-            pointer-events: none;
-            z-index: 0;
-            filter: blur(60px);
-            mix-blend-screen: screen;
-        }
+    .hero {
+      padding: 82px 0 64px;
+      display: grid;
+      grid-template-columns: minmax(0, 0.95fr) minmax(360px, 1.05fr);
+      gap: 48px;
+      align-items: center;
+    }
 
-        .glow-bg-right {
-            position: absolute;
-            top: 10%;
-            right: -10%;
-            width: 1000px;
-            height: 1000px;
-            background: radial-gradient(circle at center, rgba(206, 90, 245, 0.15) 0%, rgba(11, 9, 20, 0) 60%);
-            border-radius: 50%;
-            pointer-events: none;
-            z-index: 0;
-            filter: blur(60px);
-            mix-blend-screen: screen;
-        }
+    .eyebrow {
+      display: inline-flex;
+      gap: 8px;
+      align-items: center;
+      color: #a7f3d0;
+      border: 1px solid rgba(45,212,191,0.28);
+      background: rgba(45,212,191,0.08);
+      border-radius: 999px;
+      padding: 8px 12px;
+      font-size: 13px;
+      font-weight: 700;
+    }
 
-        .dash-panel {
-            background: #161b22;
-            border: 1px solid rgba(255, 255, 255, 0.08);
-            border-radius: 12px;
-            box-shadow: 0 15px 35px rgba(0, 0, 0, 0.5);
-        }
+    h1 {
+      margin: 20px 0 18px;
+      max-width: 820px;
+      font-size: clamp(44px, 7vw, 84px);
+      line-height: 0.95;
+      letter-spacing: -0.07em;
+    }
 
-        .dash-panel-glass {
-            background: rgba(22, 27, 34, 0.7);
-            backdrop-filter: blur(12px);
-            -webkit-backdrop-filter: blur(12px);
-            border: 1px solid rgba(255, 255, 255, 0.08);
-            border-radius: 12px;
-            box-shadow: 0 15px 35px rgba(0, 0, 0, 0.5);
-        }
-    </style>
+    .gradient {
+      background: linear-gradient(135deg, #fff, #a7f3d0 42%, #a5b4fc);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .hero-copy {
+      color: var(--muted);
+      font-size: 19px;
+      line-height: 1.7;
+      max-width: 660px;
+      margin: 0 0 28px;
+    }
+
+    .status-row {
+      margin-top: 24px;
+      flex-wrap: wrap;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      border: 1px solid var(--line);
+      background: rgba(255,255,255,0.04);
+      border-radius: 999px;
+      padding: 8px 10px;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: var(--green);
+      box-shadow: 0 0 0 5px rgba(45,212,191,0.12);
+    }
+
+    .product-frame {
+      border: 1px solid rgba(255,255,255,0.12);
+      background: linear-gradient(180deg, rgba(255,255,255,0.08), rgba(255,255,255,0.035));
+      border-radius: 8px;
+      padding: 14px;
+      box-shadow: 0 36px 90px rgba(0,0,0,0.5);
+      min-width: 0;
+    }
+
+    .window {
+      overflow: hidden;
+      border-radius: 8px;
+      background: #0a0f18;
+      border: 1px solid rgba(255,255,255,0.1);
+    }
+
+    .window-top {
+      height: 46px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 16px;
+      border-bottom: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .traffic { display: flex; gap: 7px; }
+    .traffic span { width: 10px; height: 10px; border-radius: 50%; background: #334155; }
+    .traffic span:nth-child(1) { background: var(--red); }
+    .traffic span:nth-child(2) { background: var(--yellow); }
+    .traffic span:nth-child(3) { background: var(--green); }
+
+    .review-card {
+      display: grid;
+      grid-template-columns: 190px minmax(0, 1fr);
+      min-height: 420px;
+    }
+
+    .side-preview {
+      border-right: 1px solid var(--line);
+      background: rgba(255,255,255,0.025);
+      padding: 18px;
+    }
+
+    .side-preview strong { display: block; margin-bottom: 18px; }
+    .side-item {
+      border-radius: 8px;
+      padding: 12px;
+      color: var(--muted);
+      font-size: 13px;
+      margin-bottom: 8px;
+      background: rgba(255,255,255,0.04);
+    }
+    .side-item.active {
+      color: white;
+      background: rgba(45,212,191,0.12);
+      border-left: 3px solid var(--green);
+    }
+
+    .review-main { padding: 22px; }
+    .score-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .mini-stat {
+      border: 1px solid var(--line);
+      background: rgba(255,255,255,0.04);
+      border-radius: 8px;
+      padding: 14px;
+    }
+    .mini-stat span { display: block; color: var(--muted); font-size: 12px; margin-bottom: 8px; }
+    .mini-stat strong { font-size: 24px; }
+
+    .comment {
+      border: 1px solid var(--line);
+      background: rgba(255,255,255,0.04);
+      border-radius: 8px;
+      padding: 18px;
+    }
+    .comment h3 { margin: 0 0 12px; }
+    .finding {
+      display: grid;
+      grid-template-columns: 10px 1fr;
+      gap: 12px;
+      padding: 12px 0;
+      border-top: 1px solid rgba(255,255,255,0.08);
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    .sections { padding: 42px 0; }
+    .section-head { max-width: 720px; margin-bottom: 24px; }
+    .section-head h2 { margin: 0 0 10px; font-size: clamp(30px, 4vw, 48px); letter-spacing: -0.04em; }
+    .section-head p { color: var(--muted); line-height: 1.7; margin: 0; font-size: 17px; }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+    }
+
+    .feature {
+      border: 1px solid var(--line);
+      background: rgba(255,255,255,0.045);
+      border-radius: 8px;
+      padding: 22px;
+      min-height: 180px;
+    }
+    .feature b { display: block; font-size: 18px; margin: 14px 0 8px; }
+    .feature p { color: var(--muted); line-height: 1.6; margin: 0; }
+    .feature-icon {
+      width: 42px;
+      height: 42px;
+      border-radius: 8px;
+      display: grid;
+      place-items: center;
+      background: rgba(45,212,191,0.1);
+      border: 1px solid rgba(45,212,191,0.2);
+      color: #a7f3d0;
+      font-weight: 900;
+    }
+
+    .workflow {
+      border: 1px solid var(--line);
+      background: linear-gradient(135deg, rgba(45,212,191,0.08), rgba(99,102,241,0.08));
+      border-radius: 8px;
+      padding: 26px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+    }
+
+    .step {
+      background: rgba(7,10,16,0.44);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 18px;
+    }
+    .step span { color: var(--green); font-weight: 800; font-size: 12px; }
+    .step b { display: block; margin: 8px 0; }
+    .step p { margin: 0; color: var(--muted); line-height: 1.5; font-size: 14px; }
+
+    .cta {
+      margin: 54px 0;
+      border: 1px solid rgba(45,212,191,0.22);
+      background: linear-gradient(135deg, rgba(45,212,191,0.12), rgba(99,102,241,0.14));
+      border-radius: 8px;
+      padding: clamp(26px, 6vw, 54px);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 22px;
+    }
+    .cta h2 { margin: 0 0 8px; font-size: clamp(28px, 4vw, 46px); letter-spacing: -0.04em; }
+    .cta p { margin: 0; color: var(--muted); line-height: 1.6; }
+
+    footer {
+      border-top: 1px solid var(--line);
+      padding: 44px 0;
+      color: var(--muted);
+    }
+    .footer-grid {
+      display: grid;
+      grid-template-columns: 1.2fr repeat(3, 1fr);
+      gap: 28px;
+      margin-bottom: 34px;
+    }
+    footer h4 { color: white; margin: 0 0 12px; }
+    footer p, footer li { line-height: 1.7; }
+    footer ul { list-style: none; padding: 0; margin: 0; }
+    footer a:hover { color: white; }
+    .footer-bottom {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      border-top: 1px solid rgba(255,255,255,0.08);
+      padding-top: 22px;
+      font-size: 13px;
+    }
+
+    @media (max-width: 980px) {
+      .hero, .review-card, .workflow, .footer-grid { grid-template-columns: 1fr; }
+      .nav-links { display: none; }
+      .product-frame { order: -1; }
+      .score-row, .grid-3 { grid-template-columns: 1fr; }
+      .cta { align-items: flex-start; flex-direction: column; }
+    }
+
+    @media (max-width: 640px) {
+      .shell { width: min(100% - 28px, 1180px); }
+      .nav-inner { min-height: auto; padding: 12px 0; align-items: flex-start; flex-direction: column; }
+      .nav-actions { width: 100%; flex-wrap: wrap; }
+      .button { width: 100%; }
+      .hero { padding-top: 46px; }
+      .hero-actions { flex-direction: column; align-items: stretch; }
+      .footer-bottom { align-items: flex-start; flex-direction: column; }
+    }
+  </style>
 </head>
+<body>
+  <header class="nav">
+    <div class="shell nav-inner">
+      <a class="brand" href="/">
+        <div class="mark">N</div>
+        <span>Nova</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#features">Features</a>
+        <a href="#workflow">Workflow</a>
+        <a href="#security">Security</a>
+        <a href="/dashboard">Dashboard</a>
+        <a href="/setup">Docs</a>
+      </nav>
+      <div class="nav-actions">
+        <a class="button secondary" href="/signin">Sign in</a>
+        <a class="button primary" href="/install">Install GitHub App</a>
+      </div>
+    </div>
+  </header>
 
-<body class="antialiased font-sans selection:bg-accent selection:text-white">
-
-    <!-- Header -->
-    <header class="fixed top-0 w-full z-50 glass border-b border-white/5 transition-all duration-300" id="navbar">
-        <div class="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
-            <div class="flex items-center gap-8">
-                <!-- Logo -->
-                <a href="#" class="flex items-center gap-2 group">
-                    <div
-                        class="w-8 h-8 bg-white rounded-lg flex items-center justify-center text-darkBg font-bold transition-transform group-hover:rotate-12">
-                        N</div>
-                    <span class="font-bold text-lg tracking-tight">Nora</span>
-                </a>
-
-                <nav class="hidden md:flex items-center gap-6 text-sm text-textMuted font-medium">
-                    <a href="#" class="hover:text-white transition-colors">Features</a>
-                    <a href="#" class="hover:text-white transition-colors">Pricing</a>
-                    <a href="#" class="hover:text-white transition-colors">Docs</a>
-                    <a href="/dashboard" class="text-accent hover:text-white transition-colors font-bold">Dashboard</a>
-                </nav>
-            </div>
-
-            <div class="flex items-center gap-4 text-sm font-medium">
-                <div
-                    class="hidden lg:flex items-center gap-2 px-3 py-1.5 rounded-md bg-white/5 border border-white/10 text-textMuted w-48 focus-within:ring-1 focus-within:ring-accent">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <circle cx="11" cy="11" r="8"></circle>
-                        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-                    </svg>
-                    <input type="text" placeholder="Search docs..."
-                        class="bg-transparent border-none outline-none w-full text-white placeholder-textMuted">
-                </div>
-                <a href="/dashboard" class="hidden sm:block text-textMuted hover:text-white transition-colors">Sign in</a>
-                <a href="/dashboard"
-                    class="px-4 py-2 bg-white text-darkBg rounded-md font-semibold hover:bg-gray-200 transition-colors">Open Dashboard</a>
-            </div>
+  <main>
+    <section class="shell hero">
+      <div>
+        <div class="eyebrow"><span class="dot"></span> Production GitHub PR reviewer</div>
+        <h1>Review every pull request before risk reaches main.</h1>
+        <p class="hero-copy">
+          Nova installs as a GitHub App, reads pull request diffs, catches secrets and security risks,
+          scores changes, and gives your team a dashboard that actually reflects the review pipeline.
+        </p>
+        <div class="hero-actions">
+          <a class="button accent" href="/install">Install GitHub App</a>
+          <a class="button secondary" href="/dashboard">Open Dashboard</a>
         </div>
-    </header>
-
-    <!-- Hero Section -->
-    <section
-        class="relative pt-32 pb-20 overflow-hidden min-h-screen flex flex-col items-center bg-[#0b0914] z-10 text-left">
-        <!-- Glow Blob Backgrounds -->
-        <div class="glow-bg-left"></div>
-        <div class="glow-bg-right"></div>
-
-        <div class="max-w-4xl mx-auto px-6 text-center z-10 relative mt-10">
-            <h1 class="text-5xl md:text-7xl font-bold tracking-tight mb-6 leading-tight gsap-fade-up">
-                Blazing fast cloud developer environments
-            </h1>
-            <p class="text-lg md:text-xl text-textMuted mb-10 max-w-2xl mx-auto gsap-fade-up"
-                style="transition-delay: 0.1s">
-                Visual Studio Code backed cloud development with GitHub enhancements. Ready to code in seconds.
-            </p>
-            <div class="flex flex-col sm:flex-row items-center justify-center gap-4 gsap-fade-up"
-                style="transition-delay: 0.2s">
-                <a href="/dashboard"
-                    class="px-8 py-3.5 bg-white text-darkBg rounded-lg font-semibold text-lg hover:bg-gray-200 transition-all hover:scale-105 active:scale-95 shadow-[0_0_20px_rgba(255,255,255,0.3)]">
-                    Open Dashboard
-                </a>
-                <a href="https://github.com/apps/openclaw"
-                    class="px-8 py-3.5 bg-white/10 text-white border border-white/20 rounded-lg font-semibold text-lg hover:bg-white/20 transition-all">
-                    Install GitHub App
-                </a>
-            </div>
+        <div class="status-row">
+          <span class="status"><span class="dot"></span> Webhook verified</span>
+          <span class="status">Upstash-ready storage</span>
+          <span class="status">Vercel serverless deploy</span>
         </div>
+      </div>
 
-        <!-- Dashboard Accurate Graphic Presentation -->
-        <div class="w-full max-w-[1100px] mx-auto mt-20 relative z-20 px-4 group" style="height: 650px;">
-
-            <!-- Left Side Floating Panels -->
-            <div
-                class="absolute top-8 left-0 w-48 dash-panel-glass p-4 gsap-slide-right flex flex-col z-30 shadow-2xl shadow-blue-500/10 hover:-translate-y-1 transition-transform duration-300">
-                <span class="text-[10px] text-textMuted uppercase font-bold mb-1 tracking-widest">CPUs up to</span>
-                <span class="text-4xl text-[#79c0ff] font-bold tracking-tight">32 <span
-                        class="text-sm font-normal text-gray-300">cores</span></span>
-            </div>
-
-            <div
-                class="absolute top-44 left-6 w-56 dash-panel p-3 gsap-slide-right flex flex-col z-30 shadow-2xl hover:-translate-y-1 transition-transform duration-300">
-                <div class="text-[10px] text-textMuted uppercase font-bold mb-2">Debug Console</div>
-                <div class="text-xs text-white mb-2 pb-2 border-b border-white/5"><span
-                        class="text-[#2f81f7]">Synchronizer</span> <span class="text-gray-400">- Manual sync</span>
-                </div>
-                <div class="text-[10px] text-gray-400 font-mono">review</div>
-                <div class="text-[10px] text-gray-400 font-mono mt-1">review -> merge</div>
-                <div class="text-[10px] text-gray-400 font-mono mt-1">review -> accept</div>
-            </div>
-
-            <div
-                class="absolute top-[340px] left-12 w-16 h-16 dash-panel flex items-center justify-center z-30 gsap-scale-up border-[#007acc]/30 shadow-[0_0_20px_rgba(47,129,247,0.1)] hover:scale-105 transition-transform duration-300">
-                <svg viewBox="0 0 24 24" class="w-8 h-8 text-[#007acc]" fill="currentColor">
-                    <path
-                        d="M23.15 2.587L18.21.21a1.494 1.494 0 0 0-1.705.29l-9.46 8.63-4.12-3.128a.999.999 0 0 0-1.276.057L.327 7.261A1 1 0 0 0 .326 8.74L8.499 15.347l-1.423 1.34-3.692-1.22a1 1 0 0 0-1.127.351l-1.926 2.652A1 1 0 0 0 .626 19.9l6.237 3.398c.328.179.72.158 1.026-.055l14.867-10.422c.264-.185.42-.486.42-.81v-8.2a1.5 1.5 0 0 0-.026-.22z" />
-                </svg>
-            </div>
-
-            <div class="absolute bottom-20 left-10 z-30 flex gap-4 w-full flex-wrap gsap-fade-up">
-                <!-- Metrics -->
-                <div
-                    class="dash-panel p-3 flex text-[11px] font-mono text-gray-300 w-auto shadow-xl hover:-translate-y-1 transition-transform duration-300">
-                    <span class="flex items-center gap-2 pr-4"><span
-                            class="w-1.5 h-1.5 rounded-full bg-blue-500"></span> 16.28%</span>
-                    <span class="flex items-center gap-1.5 px-4 border-l border-white/10"><svg
-                            class="w-3 h-3 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <circle cx="12" cy="12" r="10"></circle>
-                            <polyline points="12 6 12 12 16 14"></polyline>
-                        </svg> 2.11 GHz</span>
-                    <span class="px-4 border-l border-white/10">100%</span>
-                    <span class="text-gray-400 px-4 border-l border-white/10 flex items-center gap-1"><svg
-                            class="w-3 h-3 text-gray-500" fill="currentColor" viewBox="0 0 24 24">
-                            <path d="M4 4h16v16H4V4zm2 2v12h12V6H6zm4 2h4v2h-4V8z" />
-                        </svg> 8.95/15.93 GB</span>
-                    <span class="text-gray-400 pl-4 border-l border-white/10 flex items-center gap-1"><svg
-                            class="w-3 h-3 text-gray-500" fill="currentColor" viewBox="0 0 24 24">
-                            <path
-                                d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z" />
-                        </svg> 74.18% remaining</span>
-                </div>
-            </div>
-
-            <div class="absolute bottom-2 left-10 z-30 dash-panel p-3 flex flex-col gap-3 w-64 text-xs font-medium shadow-2xl hover:-translate-y-1 transition-transform duration-300 gsap-fade-up border-[#30363d]"
-                style="transition-delay: 0.1s;">
-                <div class="flex items-center justify-between text-gray-300">
-                    <div class="flex items-center gap-2"><svg class="w-3.5 h-3.5 text-[#8b949e]" fill="currentColor"
-                            viewBox="0 0 24 24">
-                            <path d="M14 6l-6 6 6 6V6z" />
-                        </svg> Renderer</div> <span
-                        class="bg-[#238636] text-white px-2 py-0.5 rounded text-[9px] uppercase tracking-wide font-bold">RUNNING</span>
-                </div>
-                <div class="flex items-center gap-2 text-gray-400 hover:text-white cursor-pointer transition-colors">
-                    <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <circle cx="12" cy="12" r="10"></circle>
-                        <path d="M12 8v4l3 3"></path>
-                    </svg> Run Unit Tests</div>
-                <div class="flex items-center gap-2 text-gray-400 hover:text-white cursor-pointer transition-colors">
-                    <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path
-                            d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z">
-                        </path>
-                    </svg> Launch Smoke Tests</div>
-            </div>
-
-            <div class="absolute bottom-2 left-[360px] z-30 dash-panel p-4 flex flex-col gap-2.5 w-[340px] text-xs font-mono shadow-2xl hover:-translate-y-1 transition-transform duration-300 gsap-fade-up border-[#30363d]"
-                style="transition-delay: 0.2s;">
-                <div class="flex items-center gap-2 text-gray-300"><span class="text-[#238636]">✓</span> Prebuilt image
-                    identified.</div>
-                <div class="flex items-center gap-2 text-gray-300"><span class="text-[#238636]">✓</span> Container set
-                    up.</div>
-                <div class="flex items-center gap-2 text-[#e3b341] animate-pulse">⠧ Connecting (3/3)...</div>
-            </div>
-
-            <!-- Right Side Floating Panels -->
-            <div
-                class="absolute top-16 right-4 w-48 dash-panel-glass p-4 gsap-slide-left flex flex-col z-30 shadow-2xl shadow-purple-500/10 hover:-translate-y-1 transition-transform duration-300">
-                <span class="text-[10px] text-textMuted uppercase font-bold mb-1 tracking-widest text-right">Memory up
-                    to</span>
-                <span class="text-4xl text-[#d2a8ff] font-bold tracking-tight text-right">64 <span
-                        class="text-sm font-normal text-gray-300">GB</span></span>
-            </div>
-
-            <div
-                class="absolute top-48 right-0 w-52 dash-panel p-3 gsap-slide-left flex flex-col z-30 gap-2 shadow-2xl hover:-translate-y-1 transition-transform duration-300">
-                <div
-                    class="flex justify-between items-center text-[11px] text-white bg-white/5 px-2 py-1.5 rounded border border-white/5">
-                    <div class="flex items-center gap-2"><svg class="w-3 h-3 text-gray-400" fill="currentColor"
-                            viewBox="0 0 24 24">
-                            <path d="M19 19c0 1.1-.9 2-2 2H7c-1.1 0-2-.9-2-2V5c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2v14z" />
-                        </svg> main</div>
-                    <span
-                        class="bg-[#e7f1ff]/10 border border-[#2f81f7]/20 text-[#2f81f7] px-1.5 py-0.5 rounded text-[9px] font-medium tracking-wide">Current
-                        branch</span>
-                </div>
-                <div class="flex justify-between items-center text-[11px] text-gray-300 px-2 mt-1 py-0.5">
-                    <span>css-changes</span> <span
-                        class="w-1.5 h-1.5 rounded-full bg-[#238636] shadow-[0_0_8px_#238636]"></span>
-                </div>
-                <div
-                    class="flex justify-between items-center text-[11px] text-gray-400 px-2 border-t border-white/5 pt-2 mt-1">
-                    <span>tabbed-nav</span> <span class="text-[9px] bg-white/10 px-1.5 py-0.5 rounded text-gray-300">2 ↓
-                        1 ↑</span>
-                </div>
-            </div>
-
-            <div
-                class="absolute top-[330px] right-20 w-14 h-14 rounded-xl dash-panel flex items-center justify-center z-30 gsap-scale-up border-[#d2a8ff]/30 shadow-[0_0_20px_rgba(210,168,255,0.1)] hover:scale-105 transition-transform duration-300">
-                <svg viewBox="0 0 24 24" class="w-6 h-6 text-[#d2a8ff]" fill="none" stroke="currentColor"
-                    stroke-width="2">
-                    <path d="M12 2L2 7l10 5 10-5-10-5z"></path>
-                </svg>
-                <div
-                    class="absolute -top-2 -right-2 w-[18px] h-[18px] bg-[#f85149] rounded-full text-[9px] font-bold text-white flex items-center justify-center border-2 border-[#161b22]">
-                    7</div>
-            </div>
-
-            <div
-                class="absolute bottom-16 right-4 w-48 dash-panel p-4 gsap-slide-left flex flex-col z-30 gap-3 shadow-2xl hover:-translate-y-1 transition-transform duration-300">
-                <div
-                    class="flex justify-between items-center text-[10px] text-gray-400 uppercase font-bold mb-1 tracking-widest border-b border-white/5 pb-2">
-                    <span>PORTS</span> <span
-                        class="bg-[#2f81f7]/20 text-[#2f81f7] w-[18px] h-[18px] flex items-center justify-center rounded-full text-[9px]">4</span>
-                </div>
-                <div class="text-[9px] text-[#8b949e] mb-1">Port</div>
-                <div class="flex items-center gap-2 text-xs text-white justify-between">
-                    <div class="flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-[#2f81f7]"></span> web
-                    </div> <span class="text-[10px] text-gray-400 font-mono">(3000)</span>
-                </div>
-                <div class="flex items-center gap-2 text-xs text-gray-400 justify-between">
-                    <div class="flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-[#8b949e]"></span> hmr
-                    </div> <span class="text-[10px] text-gray-500 font-mono">(55306)</span>
-                </div>
-                <div class="flex items-center gap-2 text-xs text-gray-400 justify-between">
-                    <div class="flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-[#8b949e]"></span> mysql
-                    </div> <span class="text-[10px] text-gray-500 font-mono">(3306)</span>
-                </div>
-                <div class="flex items-center gap-2 text-xs text-gray-400 justify-between">
-                    <div class="flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-[#2f81f7]"></span> api
-                    </div> <span class="text-[10px] text-gray-500 font-mono">(3001)</span>
-                </div>
-            </div>
-
-            <!-- Central IDE Window -->
-            <div
-                class="absolute left-1/2 top-4 -translate-x-1/2 w-[780px] h-[520px] dash-panel flex flex-col overflow-hidden z-20 gsap-fade-up border-[#30363d] shadow-[0_0_100px_rgba(0,0,0,0.8)]">
-                <!-- MacOS Header -->
-                <div
-                    class="h-[38px] bg-[#161b22] border-b border-[#30363d] flex items-center px-4 justify-between relative shrink-0">
-                    <div class="flex gap-2 z-10 w-20">
-                        <div class="w-3 h-3 rounded-full bg-[#fc5c54]"></div>
-                        <div class="w-3 h-3 rounded-full bg-[#fdbc40]"></div>
-                        <div class="w-3 h-3 rounded-full bg-[#34c749]"></div>
-                    </div>
-                    <div class="absolute inset-0 flex justify-center items-center pointer-events-none">
-                        <div
-                            class="bg-[#010409] border border-[#30363d] px-16 py-1 rounded-md text-[11px] text-gray-400 shadow-inner flex gap-2 items-center tracking-wide">
-                            <svg class="w-3.5 h-3.5 text-[#8b949e]" fill="currentColor" viewBox="0 0 24 24">
-                                <path
-                                    d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z" />
-                            </svg>
-                            mona-github-github-g59jpq2w5w7.github.dev
-                        </div>
-                    </div>
-                    <div class="flex items-center text-[#8b949e] w-20 justify-end gap-3">
-                        <svg class="w-3.5 h-3.5 cursor-pointer hover:text-white" fill="none" stroke="currentColor"
-                            viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4">
-                            </path>
-                        </svg>
-                    </div>
-                </div>
-                <!-- Browser Header (VS Code Web) -->
-                <div class="flex-1 flex bg-[#0d1117] h-full overflow-hidden text-left">
-                    <!-- Sidebar (Explorer) -->
-                    <div
-                        class="w-52 border-r border-[#30363d] flex flex-col text-[#8b949e] shrink-0 font-sans bg-[#0d1117]">
-                        <div class="flex justify-between items-center px-4 py-2.5 border-b border-[#30363d]">
-                            <svg class="w-4 h-4 text-[#8b949e]" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                stroke-width="2">
-                                <path d="M4 6h16M4 12h16m-7 6h7"></path>
-                            </svg>
-                            <div
-                                class="w-[18px] h-[18px] rounded-full bg-[#2f81f7] text-white text-[10px] flex items-center justify-center font-bold relative -right-1">
-                                8</div>
-                        </div>
-                        <div class="px-4 py-2.5 text-[10px] uppercase font-bold text-[#8b949e] tracking-wide mt-1">
-                            Explorer</div>
-                        <div
-                            class="px-4 py-1 text-[11px] font-bold text-[#c9d1d9] flex items-center gap-1.5 hover:bg-white/5 cursor-pointer">
-                            <svg class="w-3 h-3" fill="currentColor" viewBox="0 0 24 24">
-                                <path d="M7 10l5 5 5-5z" />
-                            </svg> GITHUB</div>
-                        <div
-                            class="pl-6 py-0.5 text-[11px] flex items-center gap-1.5 hover:bg-white/5 cursor-pointer text-[#8b949e]">
-                            <svg class="w-3 h-3" fill="currentColor" viewBox="0 0 24 24">
-                                <path d="M10 14l-5-5 5-5v10z" />
-                            </svg> .devcontainer</div>
-                        <div
-                            class="pl-10 py-1 text-[11px] text-[#8b949e] font-mono hover:bg-white/5 cursor-pointer flex gap-1.5 items-center">
-                            <svg class="w-3 h-3 text-[#238636]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                    d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z">
-                                </path>
-                            </svg> build-devcontainer.sh</div>
-                        <div
-                            class="pl-10 py-1 text-[11px] text-[#e3b341] bg-[#161b22] font-mono cursor-pointer font-medium flex gap-1.5 items-center border-l-2 border-[#2f81f7]">
-                            <span class="text-[10px] text-[#e3b341] font-bold">{}</span> devcontainer.json</div>
-                        <div
-                            class="pl-10 py-1 text-[11px] text-[#8b949e] font-mono hover:bg-white/5 cursor-pointer flex gap-1.5 items-center">
-                            <svg class="w-3 h-3 text-[#238636]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                    d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z">
-                                </path>
-                            </svg> on-create-command.sh</div>
-                        <div
-                            class="pl-10 py-1 text-[11px] text-[#8b949e] font-mono hover:bg-white/5 cursor-pointer flex gap-1.5 items-center">
-                            <svg class="w-3 h-3 text-[#238636]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                    d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z">
-                                </path>
-                            </svg> post-attach-command.sh</div>
-                        <div
-                            class="pl-6 py-0.5 text-[11px] flex items-center gap-1.5 mt-1 hover:bg-white/5 cursor-pointer text-[#8b949e]">
-                            <svg class="w-3 h-3" fill="currentColor" viewBox="0 0 24 24">
-                                <path d="M10 14l-5-5 5-5v10z" />
-                            </svg> .github</div>
-                        <div
-                            class="pl-6 py-0.5 text-[11px] flex items-center gap-1.5 mt-0 hover:bg-white/5 cursor-pointer text-[#8b949e]">
-                            <svg class="w-3 h-3" fill="currentColor" viewBox="0 0 24 24">
-                                <path d="M7 10l5 5 5-5z" />
-                            </svg> app</div>
-                        <div
-                            class="pl-8 py-0.5 text-[11px] flex items-center gap-1.5 hover:bg-white/5 cursor-pointer text-[#8b949e]">
-                            <svg class="w-3 h-3" fill="currentColor" viewBox="0 0 24 24">
-                                <path d="M10 14l-5-5 5-5v10z" />
-                            </svg> api</div>
-                        <div
-                            class="pl-8 py-0.5 text-[11px] flex items-center gap-1.5 hover:bg-white/5 cursor-pointer text-[#8b949e]">
-                            <svg class="w-3 h-3" fill="currentColor" viewBox="0 0 24 24">
-                                <path d="M7 10l5 5 5-5z" />
-                            </svg> models</div>
-                        <div
-                            class="pl-12 py-1 text-[11px] text-[#8b949e] font-mono hover:bg-white/5 cursor-pointer flex gap-1.5 items-center">
-                            <span class="text-[#ff7b72] font-bold text-[10px]">#</span> archived.rb</div>
-                        <div
-                            class="pl-12 py-1 text-[11px] text-[#c9d1d9] font-mono hover:bg-[#161b22] cursor-pointer flex gap-1.5 items-center border-l-2 border-[#2f81f7] bg-[#161b22]">
-                            <span class="text-[#ff7b72] font-bold text-[10px]">#</span> emotion.rb</div>
-                        <div
-                            class="pl-12 py-1 text-[11px] text-[#8b949e] font-mono hover:bg-white/5 cursor-pointer flex gap-1.5 items-center">
-                            <span class="text-[#ff7b72] font-bold text-[10px]">#</span> interaction.rb</div>
-                    </div>
-                    <!-- Editor Area -->
-                    <div class="flex-1 flex flex-col bg-[#0d1117] h-full overflow-hidden">
-                        <!-- Tabs -->
-                        <div class="flex bg-[#0d1117] text-[12px] font-sans shrink-0 border-b border-[#30363d]">
-                            <div
-                                class="px-4 py-2 flex items-center gap-2 border-r border-[#30363d] bg-[#0d1117] text-[#c9d1d9] border-t-2 border-t-[#2f81f7] cursor-pointer shadow-[inset_0_1px_rgba(255,255,255,0.05)]">
-                                <span class="text-[#ff7b72] font-bold text-[10px]">#</span> emotion.rb <span
-                                    class="text-[#8b949e] ml-2 hover:bg-white/10 rounded px-1 transition-colors">×</span>
-                            </div>
-                            <div
-                                class="px-4 py-2 flex items-center gap-2 border-r border-[#30363d] text-[#8b949e] cursor-pointer hover:bg-[#161b22] border-t-2 border-t-transparent transition-colors">
-                                <span class="text-[#e3b341] text-[10px] font-bold">{}</span> devcontainer.json
-                            </div>
-                        </div>
-                        <!-- Code container -->
-                        <div class="p-6 font-mono text-[13px] leading-[1.65] text-[#c9d1d9] flex-1 overflow-x-auto relative"
-                            style="white-space: pre;">
-                            <div class="flex">
-                                <div class="w-6 text-[#484f58] select-none text-right pr-4 tracking-tighter">73</div>
-                                <div><span class="text-[#ff7b72]">attr_reader</span> <span
-                                        class="text-[#79c0ff]">:label</span></div>
-                            </div>
-                            <div class="flex">
-                                <div class="w-6 text-[#484f58] select-none text-right pr-4 tracking-tighter">74</div>
-                                <div></div>
-                            </div>
-                            <div class="flex">
-                                <div class="w-6 text-[#484f58] select-none text-right pr-4 tracking-tighter">75</div>
-                                <div><span class="text-[#ff7b72]">attr_reader</span> <span
-                                        class="text-[#79c0ff]">:pronounceable_label</span></div>
-                            </div>
-                            <div class="flex">
-                                <div class="w-6 text-[#484f58] select-none text-right pr-4 tracking-tighter">76</div>
-                                <div></div>
-                            </div>
-                            <div class="flex">
-                                <div class="w-6 text-[#484f58] select-none text-right pr-4 tracking-tighter">77</div>
-                                <div><span class="text-[#8b949e]"># Public: Get the Emoji that this reaction's content
-                                        represents.</span></div>
-                            </div>
-                            <div class="flex">
-                                <div class="w-6 text-[#484f58] select-none text-right pr-4 tracking-tighter">78</div>
-                                <div><span class="text-[#8b949e]">#</span></div>
-                            </div>
-                            <div class="flex">
-                                <div class="w-6 text-[#484f58] select-none text-right pr-4 tracking-tighter">79</div>
-                                <div><span class="text-[#8b949e]"># Returns an Emoji.</span></div>
-                            </div>
-                            <div class="flex">
-                                <div class="w-6 text-[#484f58] select-none text-right pr-4 tracking-tighter">80</div>
-                                <div><span class="text-[#ff7b72]">attr_reader</span> <span
-                                        class="text-[#79c0ff]">:emoji_character</span></div>
-                            </div>
-                            <div class="flex">
-                                <div class="w-6 text-[#484f58] select-none text-right pr-4 tracking-tighter">81</div>
-                                <div></div>
-                            </div>
-                            <div class="flex">
-                                <div class="w-6 text-[#484f58] select-none text-right pr-4 tracking-tighter">82</div>
-                                <div><span class="text-[#ff7b72]">def</span> <span
-                                        class="text-[#d2a8ff]">initialize</span>(<span
-                                        class="text-[#a5d6ff]">content:</span>, <span
-                                        class="text-[#a5d6ff]">label:</span> <span class="text-[#79c0ff]">nil</span>,
-                                    <span class="text-[#a5d6ff]">pronounceable_label:</span> <span
-                                        class="text-[#79c0ff]">nil</span>, <span
-                                        class="text-[#a5d6ff]">emoji_character:</span> <span
-                                        class="text-[#79c0ff]">nil</span>)</div>
-                            </div>
-                            <div class="flex">
-                                <div class="w-6 text-[#484f58] select-none text-right pr-4 tracking-tighter">83</div>
-                                <div> <span class="text-[#79c0ff]">@content</span> = content</div>
-                            </div>
-                            <div class="flex">
-                                <div class="w-6 text-[#484f58] select-none text-right pr-4 tracking-tighter">84</div>
-                                <div> <span class="text-[#79c0ff]">@label</span> = label || <span
-                                        class="text-[#79c0ff]">@content</span></div>
-                            </div>
-                            <div class="flex">
-                                <div class="w-6 text-[#484f58] select-none text-right pr-4 tracking-tighter">85</div>
-                                <div> <span class="text-[#79c0ff]">@pronounceable_label</span> = pronounceable_label ||
-                                    <span class="text-[#79c0ff]">@label</span></div>
-                            </div>
-                            <div class="flex">
-                                <div class="w-6 text-[#484f58] select-none text-right pr-4 tracking-tighter">86</div>
-                                <div> <span class="text-[#79c0ff]">@emoji_character</span> = emoji_character || <span
-                                        class="text-[#ff7b72]">Emoji</span>.<span
-                                        class="text-[#d2a8ff]">find_by_alias</span>(<span
-                                        class="text-[#79c0ff]">@content</span>)</div>
-                            </div>
-                            <div class="flex">
-                                <div class="w-6 text-[#484f58] select-none text-right pr-4 tracking-tighter">87</div>
-                                <div> <span class="text-[#79c0ff]">@platform_enum</span> = <span
-                                        class="text-[#79c0ff]">@pronounceable_label</span>.<span
-                                        class="text-[#d2a8ff]">gsub</span>(<span class="text-[#a5d6ff]">" "</span>,
-                                    <span class="text-[#a5d6ff]" _"</span>).<span class="text-[#d2a8ff]">upcase</span>
-                                        <div class="w-1.5 h-3.5 bg-white inline-block animate-pulse align-middle ml-1">
-                                        </div>
-                                </div>
-                            </div>
-                        </div>
-                        <!-- Inner Terminal -->
-                        <div class="h-44 border-t border-[#30363d] bg-[#0d1117] flex flex-col shrink-0">
-                            <!-- Terminal Tabs -->
-                            <div class="flex justify-between items-center border-b border-[#30363d] pr-4 bg-[#0d1117]">
-                                <div
-                                    class="flex gap-6 px-4 pt-2.5 text-[11px] text-[#8b949e] uppercase font-sans tracking-wide font-medium">
-                                    <span
-                                        class="pb-1.5 cursor-pointer hover:text-[#c9d1d9] transition-colors">PROBLEMS</span>
-                                    <span
-                                        class="pb-1.5 cursor-pointer hover:text-[#c9d1d9] transition-colors">OUTPUT</span>
-                                    <span class="pb-1.5 cursor-pointer hover:text-[#c9d1d9] transition-colors">DEBUG
-                                        CONSOLE</span>
-                                    <span
-                                        class="text-[#c9d1d9] border-b border-[#2f81f7] pb-1.5 cursor-pointer">TERMINAL</span>
-                                </div>
-                                <div class="flex items-center gap-4 text-[#8b949e] text-xs font-mono">
-                                    <span
-                                        class="flex items-center gap-1.5 bg-white/5 px-2 py-1 rounded cursor-pointer hover:bg-white/10 transition-colors">1:
-                                        zsh <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path d="M19 9l-7 7-7-7"></path>
-                                        </svg></span>
-                                    <span class="cursor-pointer hover:text-white">+</span>
-                                    <span class="cursor-pointer hover:text-white">^</span>
-                                    <span class="cursor-pointer hover:text-white">×</span>
-                                </div>
-                            </div>
-                            <!-- Terminal Output -->
-                            <div class="p-3 font-mono text-[12px] text-[#c9d1d9] overflow-hidden leading-[1.65]">
-                                <div class="text-[#8b949e]">[09:43:36] Starting 'watch-extension:vscode-api-tests'...
-                                </div>
-                                <div class="text-[#8b949e]">[09:43:36] Finished
-                                    'clean-extension:typescript-language-features' after 248 ms</div>
-                                <div class="text-[#8b949e]">[09:43:36] Starting
-                                    'watch-extension:php-language-features'...</div>
-                                <div class="text-[#8b949e]">[09:43:40] Finished
-                                    'clean-extension:html-language-features-server' after 4.66 s</div>
-                                <div class="text-[#8b949e]">[09:43:40] Finished 'clean-client' after 7.33 s</div>
-                                <div><span class="text-[#8b949e]">[09:43:43]</span> <span
-                                        class="text-[#79c0ff]">Starting 'watch-client'...</span></div>
-                                <div><span class="text-[#8b949e]">[09:44:00]</span> <span
-                                        class="text-[#238636]">Finished monaco.d.ts generation</span></div>
-                                <div class="text-[#8b949e] mt-1">Ln 29, Col 7 Tab Size: 4 UTF-8 LF Ruby <svg
-                                        class="w-3 h-3 inline-block ml-1" fill="currentColor" viewBox="0 0 24 24">
-                                        <path
-                                            d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z" />
-                                    </svg></div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
+      <div class="product-frame" aria-label="Nova dashboard preview">
+        <div class="window">
+          <div class="window-top">
+            <div class="traffic"><span></span><span></span><span></span></div>
+            <span>Nova / pull request review</span>
+          </div>
+          <div class="review-card">
+            <aside class="side-preview">
+              <strong>Review queue</strong>
+              <div class="side-item active">#142 Auth middleware</div>
+              <div class="side-item">#141 Billing retry</div>
+              <div class="side-item">#140 Dashboard API</div>
+              <div class="side-item">#139 Dependency bump</div>
+            </aside>
+            <section class="review-main">
+              <div class="score-row">
+                <div class="mini-stat"><span>Risk</span><strong style="color:var(--yellow)">42</strong></div>
+                <div class="mini-stat"><span>Verdict</span><strong style="color:var(--green)">Review</strong></div>
+                <div class="mini-stat"><span>Checks</span><strong>20</strong></div>
+              </div>
+              <div class="comment">
+                <h3>Nova review summary</h3>
+                <div class="finding"><span class="dot"></span><div>Webhook signature verification is present and should remain before JSON parsing.</div></div>
+                <div class="finding"><span class="dot" style="background:var(--yellow)"></span><div>One changed path touches auth code. Nova recommends an extra regression test.</div></div>
+                <div class="finding"><span class="dot"></span><div>No secrets detected. Dependency changes are within the configured policy.</div></div>
+              </div>
+            </section>
+          </div>
         </div>
+      </div>
     </section>
 
-    <!-- Zigzag Features Section -->
-    <section class="py-24 max-w-7xl mx-auto px-6 overflow-hidden">
-
-        <!-- Feature 1 -->
-        <div class="grid md:grid-cols-2 gap-16 items-center mb-32 group">
-            <div class="gsap-slide-right order-2 md:order-1 relative">
-                <div
-                    class="absolute -inset-4 bg-gradient-to-r from-accent/20 to-blue-500/20 opacity-0 group-hover:opacity-100 blur-2xl transition-opacity duration-500 rounded-3xl">
-                </div>
-                <div class="relative glass p-6 rounded-2xl border border-white/10 shadow-xl glow-box">
-                    <img src="https://images.unsplash.com/photo-1607799279861-4dd421d3d474?q=80&w=800&auto=format&fit=crop"
-                        alt="IDE Extension" class="w-full h-auto rounded-lg object-cover" style="aspect-ratio: 4/3;">
-                    <!-- Overlay floating icons -->
-                    <div
-                        class="absolute -bottom-6 left-1/2 -translate-x-1/2 flex gap-3 p-3 glass rounded-full border border-white/10">
-                        <div class="w-8 h-8 rounded bg-blue-500/20 flex items-center justify-center"><svg
-                                viewBox="0 0 24 24" class="w-5 h-5 text-blue-400" fill="currentColor">
-                                <path
-                                    d="M23.15 2.587L18.21.21a1.494 1.494 0 0 0-1.705.29l-9.46 8.63-4.12-3.128a.999.999 0 0 0-1.276.057L.327 7.261A1 1 0 0 0 .326 8.74L8.499 15.347l-1.423 1.34-3.692-1.22a1 1 0 0 0-1.127.351l-1.926 2.652A1 1 0 0 0 .626 19.9l6.237 3.398c.328.179.72.158 1.026-.055l14.867-10.422c.264-.185.42-.486.42-.81v-8.2a1.5 1.5 0 0 0-.026-.22z" />
-                            </svg></div>
-                        <div class="w-8 h-8 rounded bg-orange-500/20 flex items-center justify-center"><svg
-                                viewBox="0 0 24 24" class="w-5 h-5 text-orange-400" fill="currentColor">
-                                <path
-                                    d="M12 0C5.373 0 0 5.373 0 12s5.373 12 12 12 12-5.373 12-12S18.627 0 12 0zm5.836 17.585c-.328.536-.807.82-1.436.853-.63.033-1.189-.197-1.677-.69l-3.3-3.3-3.3 3.3c-.488.493-1.047.723-1.676.69-.63-.033-1.109-.317-1.437-.853-.328-.535-.295-1.11.098-1.724l3.3-3.3-3.3-3.3c-.393-.614-.426-1.189-.098-1.724.328-.536.807-.82 1.437-.853.629-.033 1.188.196 1.676.689l3.3 3.3 3.3-3.3c.488-.493 1.047-.722 1.677-.689.629.033 1.108.317 1.436.853.328.535.295 1.11-.098 1.724l-3.3 3.3 3.3 3.3c.393.614.426 1.189.098 1.724z" />
-                            </svg></div>
-                    </div>
-                </div>
-            </div>
-            <div class="gsap-slide-left order-1 md:order-2">
-                <h2 class="text-3xl md:text-4xl font-bold mb-4">Uses your preferred IDE - <br><span
-                        class="text-gradient">Visual Studio Code</span></h2>
-                <p class="text-textMuted text-lg leading-relaxed mb-6">
-                    Connect directly to a fully-featured Visual Studio Code environment working directly in the cloud.
-                    Get the full power of your extensions, settings, and keybindings without taking up resources on your
-                    machine.
-                </p>
-                <div class="flex items-center gap-4 border-l-2 border-accent pl-4">
-                    <div class="text-sm">
-                        <div class="font-bold text-white mb-1">Seamless Integration</div>
-                        <div class="text-textMuted">Works identically to your local setup, but runs on our
-                            high-performance cloud infrastructure.</div>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- Feature 2 -->
-        <div class="grid md:grid-cols-2 gap-16 items-center mb-32 group">
-            <div class="gsap-slide-right">
-                <h2 class="text-3xl md:text-4xl font-bold mb-4">Faster than your laptop</h2>
-                <p class="text-textMuted text-lg leading-relaxed mb-8">
-                    Get access to workstation-class hardware on demand. Don't let your CPU bottleneck your compilation
-                    times or heavy processing tasks. Scale up instantly when you need to.
-                </p>
-
-                <div class="grid grid-cols-3 gap-4">
-                    <div>
-                        <div class="text-3xl font-bold text-white">32</div>
-                        <div class="text-xs text-textMuted uppercase font-semibold">Cores</div>
-                    </div>
-                    <div>
-                        <div class="text-3xl font-bold text-white">64<span class="text-xl">GB</span></div>
-                        <div class="text-xs text-textMuted uppercase font-semibold">RAM</div>
-                    </div>
-                    <div>
-                        <div class="text-3xl font-bold text-white">&lt;10<span class="text-xl">ms</span></div>
-                        <div class="text-xs text-textMuted uppercase font-semibold">Latency</div>
-                    </div>
-                </div>
-            </div>
-            <div class="gsap-slide-left relative">
-                <div class="absolute inset-0 bg-gradient-to-tr from-accent/10 to-transparent rounded-2xl"></div>
-                <div
-                    class="glass p-8 rounded-2xl border border-white/10 glow-box relative overflow-hidden flex items-center justify-center h-80">
-                    <!-- CPU animated graphic -->
-                    <div
-                        class="w-32 h-32 border-2 border-accent/50 rounded-xl relative flex items-center justify-center animate-pulse">
-                        <div class="absolute inset-2 border border-accent/30 rounded-lg"></div>
-                        <div class="absolute inset-4 border border-accent/20 rounded-md"></div>
-                        <div
-                            class="w-12 h-12 bg-white shadow-[0_0_30px_#a855f7] rounded-sm flex items-center justify-center">
-                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" class="text-darkBg">
-                                <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" stroke="currentColor"
-                                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-                            </svg>
-                        </div>
-                        <!-- Connection lines -->
-                        <div
-                            class="absolute top-1/2 -left-16 w-16 h-[2px] bg-gradient-to-r from-transparent to-accent/50">
-                        </div>
-                        <div
-                            class="absolute top-1/2 -right-16 w-16 h-[2px] bg-gradient-to-l from-transparent to-accent/50">
-                        </div>
-                        <div
-                            class="absolute -top-16 left-1/2 w-[2px] h-16 bg-gradient-to-b from-transparent to-accent/50">
-                        </div>
-                        <div
-                            class="absolute -bottom-16 left-1/2 w-[2px] h-16 bg-gradient-to-t from-transparent to-accent/50">
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- Feature 3 -->
-        <div class="grid md:grid-cols-2 gap-16 items-center mb-32">
-            <div class="gsap-slide-right order-2 md:order-1 relative">
-                <div
-                    class="glass p-4 rounded-xl border border-white/10 glow-box font-mono text-sm shadow-2xl bg-[#1e1e1e]/80">
-                    <div class="text-textMuted mb-2 border-b border-white/10 pb-2">.gitpod.yml</div>
-                    <div class="p-2">
-                        <span class="text-[#569cd6]">image</span>: <span
-                            class="text-[#ce9178]">gitpod/workspace-full</span><br>
-                        <span class="text-[#569cd6]">tasks</span>:<br>
-                        &nbsp;&nbsp;- <span class="text-[#569cd6]">init</span>: <span class="text-[#ce9178]">npm
-                            install</span><br>
-                        &nbsp;&nbsp;&nbsp;&nbsp;<span class="text-[#569cd6]">command</span>: <span
-                            class="text-[#ce9178]">npm run dev</span><br>
-                        <span class="text-[#569cd6]">ports</span>:<br>
-                        &nbsp;&nbsp;- <span class="text-[#569cd6]">port</span>: <span
-                            class="text-[#b5cea8]">3000</span><br>
-                        &nbsp;&nbsp;&nbsp;&nbsp;<span class="text-[#569cd6]">onOpen</span>: <span
-                            class="text-[#ce9178]">open-preview</span><br>
-                    </div>
-                </div>
-            </div>
-            <div class="gsap-slide-left order-1 md:order-2">
-                <h2 class="text-3xl md:text-4xl font-bold mb-4">Standardized dev environments</h2>
-                <p class="text-textMuted text-lg leading-relaxed mb-6">
-                    Declare your dev environment as code. No more "works on my machine" issues. Create customized setups
-                    that launch perfectly for every team member, every time.
-                </p>
-                <a href="#"
-                    class="text-accent hover:text-white transition-colors inline-flex items-center gap-2 font-medium">
-                    Learn about configuration <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
-                        stroke="currentColor" stroke-width="2">
-                        <path d="M5 12h14M12 5l7 7-7 7" />
-                    </svg>
-                </a>
-            </div>
-        </div>
+    <section class="shell sections" id="features">
+      <div class="section-head">
+        <h2>Everything your PR gate needs.</h2>
+        <p>Nova is not a placeholder landing page. It is a deployable review system with webhooks, storage, dashboard views, and operational endpoints.</p>
+      </div>
+      <div class="grid-3">
+        <article class="feature"><div class="feature-icon">01</div><b>Security analysis</b><p>Secrets, sensitive data, OWASP categories, dependency risk, and license checks run before a human merges.</p></article>
+        <article class="feature"><div class="feature-icon">02</div><b>Risk scoring</b><p>Every pull request gets a clear risk score, verdict, and review summary designed for fast triage.</p></article>
+        <article class="feature"><div class="feature-icon">03</div><b>Production dashboard</b><p>Track reviews, repository activity, security alerts, and installation state from a responsive dashboard.</p></article>
+      </div>
     </section>
 
-    <!-- Centered Visual Showcase -->
-    <section class="py-24 relative border-y border-white/5 bg-[#0b0b0e]/50 text-center px-6">
-        <div class="max-w-4xl mx-auto mb-16 gsap-fade-up">
-            <h2 class="text-3xl md:text-4xl font-bold mb-4">Tabs, spaces, Monokai, Solarized, light, dark...</h2>
-            <p class="text-textMuted text-lg">Use your favorite themes, extensions, and configurations seamlessly in the
-                browser or via SSH.</p>
-        </div>
-
-        <div class="max-w-6xl mx-auto relative gsap-scale-up">
-            <div class="absolute inset-0 bg-hero-glow rounded-full blur-3xl opacity-30 z-0 mix-blend-screen"></div>
-            <!-- Light theme IDE Mockup to show variety -->
-            <div
-                class="w-full max-w-4xl mx-auto bg-[#ffffff] rounded-xl shadow-2xl overflow-hidden relative z-10 border border-black/10 transform rotate-1 hover:rotate-0 transition-transform duration-500">
-                <div class="h-8 border-b border-gray-200 flex items-center px-4 bg-[#f3f3f3] gap-2">
-                    <div class="flex gap-2">
-                        <div class="w-3 h-3 rounded-full bg-red-400"></div>
-                        <div class="w-3 h-3 rounded-full bg-yellow-400"></div>
-                        <div class="w-3 h-3 rounded-full bg-green-400"></div>
-                    </div>
-                </div>
-                <div class="p-6 font-mono text-sm text-left text-gray-800" style="height: 400px;">
-                    <div class="text-blue-600 inline">function</div>
-                    <div class="text-purple-600 inline">renderInterface</div>() {<br>
-                    &nbsp;&nbsp;<div class="text-blue-600 inline">return</div> (<br>
-                    &nbsp;&nbsp;&nbsp;&nbsp;&lt;<div class="text-red-500 inline">CloudEnvironment</div> <span
-                        class="text-green-600">theme</span>=<span class="text-yellow-600">"light"</span>&gt;<br>
-                    &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&lt;<div class="text-red-500 inline">Editor</div> /&gt;<br>
-                    &nbsp;&nbsp;&nbsp;&nbsp;&lt;/<div class="text-red-500 inline">CloudEnvironment</div>&gt;<br>
-                    &nbsp;&nbsp;);<br>
-                    }
-                </div>
-            </div>
-
-            <!-- Language Cards overlapping -->
-            <div class="flex justify-center flex-wrap gap-4 mt-8 relative z-20 gsap-fade-up" style="margin-top: -30px;">
-                <div
-                    class="glass bg-[#1a1a24] px-6 py-3 rounded-xl border border-white/10 flex items-center gap-2 hover:-translate-y-2 transition-transform cursor-pointer shadow-lg">
-                    <div class="w-2 h-2 rounded-full bg-blue-500"></div> Python
-                </div>
-                <div
-                    class="glass bg-[#1a1a24] px-6 py-3 rounded-xl border border-white/10 flex items-center gap-2 hover:-translate-y-2 transition-transform cursor-pointer shadow-lg delay-75">
-                    <div class="w-2 h-2 rounded-full bg-yellow-500"></div> JavaScript
-                </div>
-                <div
-                    class="glass bg-[#1a1a24] px-6 py-3 rounded-xl border border-white/10 flex items-center gap-2 hover:-translate-y-2 transition-transform cursor-pointer shadow-lg delay-150">
-                    <div class="w-2 h-2 rounded-full bg-orange-500"></div> Rust
-                </div>
-                <div
-                    class="glass bg-[#1a1a24] px-6 py-3 rounded-xl border border-white/10 flex items-center gap-2 hover:-translate-y-2 transition-transform cursor-pointer shadow-lg delay-200">
-                    <div class="w-2 h-2 rounded-full bg-cyan-500"></div> Go
-                </div>
-            </div>
-        </div>
+    <section class="shell sections" id="workflow">
+      <div class="section-head">
+        <h2>Install once. Review every PR.</h2>
+        <p>The production path is simple and real: deploy on Vercel, add Upstash Redis, create a GitHub App, and install it on repositories.</p>
+      </div>
+      <div class="workflow">
+        <div class="step"><span>STEP 1</span><b>Deploy to Vercel</b><p>Use the included serverless entry and dashboard build.</p></div>
+        <div class="step"><span>STEP 2</span><b>Add Upstash</b><p>Persist reviews, patterns, leaderboard, and installs.</p></div>
+        <div class="step"><span>STEP 3</span><b>Install GitHub App</b><p>Connect selected repositories with proper permissions.</p></div>
+        <div class="step"><span>STEP 4</span><b>Open a PR</b><p>Nova reviews and stores results automatically.</p></div>
+      </div>
     </section>
 
-    <!-- Pricing Section -->
-    <section class="py-32 px-6 max-w-6xl mx-auto">
-        <div class="text-center mb-16 gsap-fade-up">
-            <h2 class="text-4xl font-bold mb-4">Pay as you go</h2>
-            <p class="text-textMuted text-lg">No hidden fees. Scale your environment directly with your needs.</p>
-        </div>
-
-        <div class="grid lg:grid-cols-3 gap-8 gsap-fade-up">
-            <!-- Pricing Card 1 -->
-            <div class="relative rounded-2xl glass p-8 border border-white/10 flex flex-col group overflow-hidden">
-                <div
-                    class="absolute inset-0 bg-pricing-gradient opacity-0 group-hover:opacity-10 transition-opacity duration-300">
-                </div>
-                <div class="mb-8">
-                    <h3 class="text-xl font-bold mb-2">Individual</h3>
-                    <div class="text-textMuted mb-4">Perfect for personal projects and open source.</div>
-                    <div class="flex items-end gap-1">
-                        <span class="text-4xl font-bold">Free</span>
-                        <span class="text-textMuted mb-1">/ 50 hours</span>
-                    </div>
-                </div>
-                <ul class="flex flex-col gap-3 mb-8 flex-1">
-                    <li class="flex items-center gap-3 text-sm text-textMuted"><svg class="w-5 h-5 text-accent"
-                            fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7">
-                            </path>
-                        </svg> Standard Workspace</li>
-                    <li class="flex items-center gap-3 text-sm text-textMuted"><svg class="w-5 h-5 text-accent"
-                            fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7">
-                            </path>
-                        </svg> 4 Cores, 8GB RAM</li>
-                    <li class="flex items-center gap-3 text-sm text-textMuted"><svg class="w-5 h-5 text-accent"
-                            fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7">
-                            </path>
-                        </svg> Public repositories</li>
-                </ul>
-                <button
-                    class="w-full py-3 rounded-lg bg-white/5 border border-white/10 hover:bg-white/10 transition-colors font-semibold">Start
-                    for free</button>
-            </div>
-
-            <!-- Pricing Card 2 (Featured) -->
-            <div
-                class="relative rounded-2xl p-8 border border-accent/50 flex flex-col transform md:-translate-y-4 shadow-[0_0_30px_rgba(168,85,247,0.2)] bg-pricing-gradient">
-                <div class="absolute top-0 right-8 px-3 py-1 bg-white text-darkBg text-xs font-bold rounded-b-md">MOST
-                    POPULAR</div>
-                <div class="mb-8">
-                    <h3 class="text-xl font-bold mb-2 text-white">Professional</h3>
-                    <div class="text-white/80 mb-4">Everything for the professional developer.</div>
-                    <div class="flex items-end gap-1">
-                        <span class="text-4xl font-bold text-white">$9</span>
-                        <span class="text-white/70 mb-1">/ mo</span>
-                    </div>
-                </div>
-                <ul class="flex flex-col gap-3 mb-8 flex-1">
-                    <li class="flex items-center gap-3 text-sm text-white"><svg class="w-5 h-5 text-white" fill="none"
-                            stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7">
-                            </path>
-                        </svg> Up to 8 Cores, 16GB RAM</li>
-                    <li class="flex items-center gap-3 text-sm text-white"><svg class="w-5 h-5 text-white" fill="none"
-                            stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7">
-                            </path>
-                        </svg> Private repositories</li>
-                    <li class="flex items-center gap-3 text-sm text-white"><svg class="w-5 h-5 text-white" fill="none"
-                            stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7">
-                            </path>
-                        </svg> Unlimited hours</li>
-                    <li class="flex items-center gap-3 text-sm text-white"><svg class="w-5 h-5 text-white" fill="none"
-                            stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7">
-                            </path>
-                        </svg> Parallel workspaces</li>
-                </ul>
-                <button
-                    class="w-full py-3 rounded-lg bg-white text-darkBg hover:bg-gray-100 transition-colors font-bold">Try
-                    Professional</button>
-            </div>
-
-            <!-- Pricing Card 3 -->
-            <div class="relative rounded-2xl glass p-8 border border-white/10 flex flex-col group overflow-hidden">
-                <div
-                    class="absolute inset-0 bg-pricing-gradient opacity-0 group-hover:opacity-10 transition-opacity duration-300">
-                </div>
-                <div class="mb-8">
-                    <h3 class="text-xl font-bold mb-2">Team</h3>
-                    <div class="text-textMuted mb-4">Collaborate securely with your entire team.</div>
-                    <div class="flex items-end gap-1">
-                        <span class="text-3xl font-bold">Custom</span>
-                    </div>
-                </div>
-                <ul class="flex flex-col gap-3 mb-8 flex-1">
-                    <li class="flex items-center gap-3 text-sm text-textMuted"><svg class="w-5 h-5 text-accent"
-                            fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7">
-                            </path>
-                        </svg> Admin dashboard</li>
-                    <li class="flex items-center gap-3 text-sm text-textMuted"><svg class="w-5 h-5 text-accent"
-                            fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7">
-                            </path>
-                        </svg> SSO integration</li>
-                    <li class="flex items-center gap-3 text-sm text-textMuted"><svg class="w-5 h-5 text-accent"
-                            fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7">
-                            </path>
-                        </svg> Custom Docker images</li>
-                    <li class="flex items-center gap-3 text-sm text-textMuted"><svg class="w-5 h-5 text-accent"
-                            fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7">
-                            </path>
-                        </svg> Priority support</li>
-                </ul>
-                <button
-                    class="w-full py-3 rounded-lg bg-white/5 border border-white/10 hover:bg-white/10 transition-colors font-semibold">Contact
-                    Sales</button>
-            </div>
-        </div>
+    <section class="shell sections" id="security">
+      <div class="section-head">
+        <h2>Built for real deploys.</h2>
+        <p>Webhook signatures, cron secrets, CORS controls, redacted logs, GitHub App auth, and a documented production checklist are part of the project.</p>
+      </div>
+      <div class="grid-3">
+        <article class="feature"><div class="feature-icon">GH</div><b>GitHub App first</b><p>No fake sign-in. Users connect by installing your configured GitHub App or using PAT mode for private deployments.</p></article>
+        <article class="feature"><div class="feature-icon">API</div><b>Serverless backend</b><p>Express runs behind Vercel rewrites for `/github-webhook`, `/api/*`, `/install`, `/setup`, and `/health`.</p></article>
+        <article class="feature"><div class="feature-icon">OPS</div><b>Operational checks</b><p>Health gate, verification, tests, CI, and dashboard build commands are documented and runnable.</p></article>
+      </div>
     </section>
 
-    <!-- Footer -->
-    <footer class="border-t border-white/5 mt-20 pb-10 pt-20 px-6 max-w-7xl mx-auto">
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-8 mb-16 text-sm">
-            <div>
-                <a href="#" class="flex items-center gap-2 mb-6 opacity-80 hover:opacity-100 transition-opacity">
-                    <div
-                        class="w-6 h-6 bg-white rounded flex items-center justify-center text-darkBg font-bold text-xs">
-                        O</div>
-                    <span class="font-bold tracking-tight">Openclaw</span>
-                </a>
-                <div class="text-textMuted">Ready-to-code environments to speed up your workflow.</div>
-            </div>
-            <div>
-                <h4 class="font-semibold text-white mb-4">Product</h4>
-                <ul class="flex flex-col gap-2 text-textMuted">
-                    <li><a href="#" class="hover:text-white transition-colors">Features</a></li>
-                    <li><a href="#" class="hover:text-white transition-colors">Pricing</a></li>
-                    <li><a href="#" class="hover:text-white transition-colors">Changelog</a></li>
-                </ul>
-            </div>
-            <div>
-                <h4 class="font-semibold text-white mb-4">Company</h4>
-                <ul class="flex flex-col gap-2 text-textMuted">
-                    <li><a href="#" class="hover:text-white transition-colors">About</a></li>
-                    <li><a href="#" class="hover:text-white transition-colors">Blog</a></li>
-                    <li><a href="#" class="hover:text-white transition-colors">Careers</a></li>
-                </ul>
-            </div>
-            <div>
-                <h4 class="font-semibold text-white mb-4">Legal</h4>
-                <ul class="flex flex-col gap-2 text-textMuted">
-                    <li><a href="#" class="hover:text-white transition-colors">Terms</a></li>
-                    <li><a href="#" class="hover:text-white transition-colors">Privacy</a></li>
-                    <li><a href="#" class="hover:text-white transition-colors">Security</a></li>
-                </ul>
-            </div>
+    <section class="shell cta">
+      <div>
+        <h2>Ready to make Nova live?</h2>
+        <p>Install the GitHub App when configured, or open the setup page for the exact environment variables needed.</p>
+      </div>
+      <div class="hero-actions">
+        <a class="button primary" href="/install">Install GitHub App</a>
+        <a class="button secondary" href="/setup">Setup Guide</a>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="shell">
+      <div class="footer-grid">
+        <div>
+          <a class="brand" href="/"><div class="mark">N</div><span>Nova</span></a>
+          <p>AI pull request reviews for teams shipping on GitHub. Deploy on Vercel, connect a GitHub App, and review every PR.</p>
         </div>
-        <div
-            class="text-center text-textMuted text-xs pt-8 border-t border-white/5 flex flex-col md:flex-row items-center justify-between">
-            <p>&copy; 2026 Openclaw. All rights reserved.</p>
-            <div class="flex gap-4 mt-4 md:mt-0">
-                <a href="#" class="hover:text-white transition-colors"><svg class="w-5 h-5" fill="currentColor"
-                        viewBox="0 0 24 24">
-                        <path fill-rule="evenodd"
-                            d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.531 1.032 1.531 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"
-                            clip-rule="evenodd" />
-                    </svg></a>
-                <a href="#" class="hover:text-white transition-colors"><svg class="w-5 h-5" fill="currentColor"
-                        viewBox="0 0 24 24">
-                        <path
-                            d="M24 4.557c-.883.392-1.832.656-2.828.775 1.017-.609 1.798-1.574 2.165-2.724-.951.564-2.005.974-3.127 1.195-.897-.957-2.178-1.555-3.594-1.555-3.179 0-5.515 2.966-4.797 6.045-4.091-.205-7.719-2.165-10.148-5.144-1.29 2.213-.669 5.108 1.523 6.574-.806-.026-1.566-.247-2.229-.616-.054 2.281 1.581 4.415 3.949 4.89-.693.188-1.452.232-2.224.084.626 1.956 2.444 3.379 4.6 3.419-2.07 1.623-4.678 2.348-7.29 2.04 2.179 1.397 4.768 2.212 7.548 2.212 9.142 0 14.307-7.721 13.995-14.646.962-.695 1.797-1.562 2.457-2.549z" />
-                    </svg></a>
-            </div>
+        <div>
+          <h4>Product</h4>
+          <ul><li><a href="#features">Features</a></li><li><a href="/dashboard">Dashboard</a></li><li><a href="/install">Install</a></li></ul>
         </div>
-    </footer>
-
-    <!-- GSAP for Animations -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/ScrollTrigger.min.js"></script>
-    <script>
-        // Register ScrollTrigger
-        gsap.registerPlugin(ScrollTrigger);
-
-        // Header scroll effect
-        window.addEventListener('scroll', () => {
-            const nav = document.getElementById('navbar');
-            if (window.scrollY > 20) {
-                nav.classList.add('bg-[#15151a]/90', 'shadow-lg');
-                nav.classList.remove('glass');
-            } else {
-                nav.classList.add('glass');
-                nav.classList.remove('bg-[#15151a]/90', 'shadow-lg');
-            }
-        });
-
-        // Hero Init Animations
-        const heroTl = gsap.timeline();
-        heroTl.to('.gsap-fade-up', {
-            y: 0,
-            opacity: 1,
-            duration: 0.8,
-            stagger: 0.1,
-            ease: "power3.out"
-        })
-            .to('.gsap-scale-up', {
-                scale: 1,
-                opacity: 1,
-                duration: 0.6,
-                stagger: 0.2,
-                ease: "back.out(1.7)"
-            }, "-=0.4");
-
-        // Advanced Floating Animation for Badges (GSAP built-in)
-        gsap.to('#float-left', {
-            y: 15,
-            rotation: -2,
-            duration: 2.5,
-            repeat: -1,
-            yoyo: true,
-            ease: "sine.inOut"
-        });
-
-        gsap.to('#float-right', {
-            y: -15,
-            rotation: 2,
-            duration: 3,
-            repeat: -1,
-            yoyo: true,
-            ease: "sine.inOut",
-            delay: 0.5
-        });
-
-        // Scroll Animations for Features
-        gsap.utils.toArray('.gsap-slide-right').forEach(el => {
-            gsap.to(el, {
-                scrollTrigger: {
-                    trigger: el,
-                    start: "top 80%",
-                },
-                x: 0,
-                opacity: 1,
-                duration: 0.8,
-                ease: "power3.out"
-            });
-        });
-
-        gsap.utils.toArray('.gsap-slide-left').forEach(el => {
-            gsap.to(el, {
-                scrollTrigger: {
-                    trigger: el,
-                    start: "top 80%",
-                },
-                x: 0,
-                opacity: 1,
-                duration: 0.8,
-                ease: "power3.out"
-            });
-        });
-
-        // Interactive mouse movement on the IDE Mockup for Parallax
-        const ideContainer = document.querySelector('.transform-style-3d');
-        if (ideContainer && window.innerWidth > 768) {
-            document.addEventListener('mousemove', (e) => {
-                const xAxis = (window.innerWidth / 2 - e.pageX) / 50;
-                const yAxis = (window.innerHeight / 2 - e.pageY) / 50;
-                gsap.to(ideContainer, {
-                    rotationY: xAxis,
-                    rotationX: yAxis,
-                    duration: 0.5,
-                    ease: "power1.out"
-                });
-            });
-
-            // Reset on mouse leave
-            document.addEventListener('mouseleave', () => {
-                gsap.to(ideContainer, {
-                    rotationY: 0,
-                    rotationX: 0,
-                    duration: 0.5,
-                    ease: "power1.out"
-                });
-            });
-        }
-    </script>
+        <div>
+          <h4>Deploy</h4>
+          <ul><li><a href="/setup">Setup</a></li><li><a href="/health">Health</a></li><li><a href="/api/app">App status</a></li></ul>
+        </div>
+        <div>
+          <h4>Project</h4>
+          <ul><li><a href="https://github.com/noisyboy08/Nova">GitHub</a></li><li><a href="/dashboard">Reviews</a></li><li><a href="#security">Security</a></li></ul>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>© 2026 Nova. Built for production pull request review.</span>
+        <span>Vercel-ready · GitHub App-ready · Upstash-ready</span>
+      </div>
+    </div>
+  </footer>
 </body>
-
 </html>

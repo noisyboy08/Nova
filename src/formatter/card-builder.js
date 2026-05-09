@@ -19,7 +19,7 @@ export function buildSlackBlocks({ prData, analysis }) {
     blocks: [
       {
         type: 'header',
-        text: { type: 'plain_text', text: `ClawReview: ${prData.prTitle.slice(0, 120)}` },
+        text: { type: 'plain_text', text: `Nova: ${prData.prTitle.slice(0, 120)}` },
       },
       {
         type: 'section',
@@ -42,7 +42,7 @@ export function buildSlackBlocks({ prData, analysis }) {
           },
         ],
       },
-      { type: 'context', elements: [{ type: 'mrkdwn', text: `_ClawReview · ${new Date().toISOString()}_` }] },
+      { type: 'context', elements: [{ type: 'mrkdwn', text: `_Nova - ${new Date().toISOString()}_` }] },
     ],
     attachments: [{ color: COLOR[risk.level] || '#6366f1' }],
   };
@@ -51,14 +51,14 @@ export function buildSlackBlocks({ prData, analysis }) {
 export function buildTelegramMessage({ prData, analysis }) {
   const { risk, verdict, review } = analysis;
   return [
-    `🤖 *ClawReview*`,
-    `📦 *${escapeMd(prData.repo)}* — PR #${prData.prNumber}`,
-    `👤 @${escapeMd(prData.author)}`,
-    `🎯 Risk: *${risk.score}/100* (${risk.level})`,
-    `🧭 Verdict: *${verdict}*`,
-    ``,
+    '*Nova*',
+    `*${escapeMd(prData.repo)}* - PR #${prData.prNumber}`,
+    `@${escapeMd(prData.author)}`,
+    `Risk: *${risk.score}/100* (${risk.level})`,
+    `Verdict: *${verdict}*`,
+    '',
     `_${escapeMd((review.summary || '').slice(0, 400))}_`,
-    ``,
+    '',
     `[Open PR](${prData.htmlUrl})`,
   ].join('\n');
 }
@@ -69,7 +69,7 @@ export function buildDiscordEmbed({ prData, analysis }) {
   return {
     embeds: [
       {
-        title: `ClawReview — ${prData.prTitle.slice(0, 240)}`,
+        title: `Nova - ${prData.prTitle.slice(0, 240)}`,
         url: prData.htmlUrl,
         color: parseInt(colorHex, 16),
         fields: [
@@ -79,7 +79,7 @@ export function buildDiscordEmbed({ prData, analysis }) {
           { name: 'Verdict', value: verdict, inline: true },
           { name: 'Summary', value: (review.summary || '').slice(0, 800) || '-' },
         ],
-        footer: { text: `ClawReview · ${new Date().toISOString()}` },
+        footer: { text: `Nova - ${new Date().toISOString()}` },
       },
     ],
   };
